@@ -1,24 +1,27 @@
 # Antivirus OCI deployment
 
-Deploy the UUUUI service from this product directory with
+Deploy the MUUUUI service from this product directory with
 `sudo bash installer.sh --containers --apply`. Use `--containers --dry-run`
 to preview or `--containers --status` to check the result.
 
-Build the UUUUI-integrated Antivirus backend from the recorded product release.
+Build the MUUUUI-integrated Antivirus backend from the recorded product release.
 
 ```bash
 bash Vulnerabilities/Antivirus/installer.sh --container-image
 ```
 
 The build publishes the local image as `vantage/antivirus:<release>`. Its three
-roles run from the same image. The UUUUI Antivirus page and the existing
+roles run from the same image. The MUUUUI Antivirus page and the existing
 `/av-app` embed continue to use the installed gateway.
 
 | Container | Image arguments | Network | Persistent mounts |
 | --- | --- | --- | --- |
-| `av-api` | `server` | Host loopback at `127.0.0.1:8090` for the gateway | Shared scan state and scan targets. Read-write signature database for administrator updates. |
-| `av-worker` | `worker` | None | Shared scan state and scan targets. Read-only signature database. |
-| `av-signatures` | `signatures` | Outbound DNS and HTTPS for ClamAV updates | Shared state `temp` subdirectory and read-write signature database. |
+| `sast-av-api` | `server` | Host loopback at `127.0.0.1:8090` for the gateway | Shared scan state and scan targets. Read-write signature database for administrator updates. |
+| `sast-av-worker` | `worker` | None | Shared scan state and scan targets. Read-only signature database. |
+| `sast-av-signatures` | `signatures` | Outbound DNS and HTTPS for ClamAV updates | Shared state `temp` subdirectory and read-write signature database. |
+
+The API serves HTTP with one worker thread per CPU, capped at eight, so the
+container's process limit stays available for scans on hosts with many CPUs.
 
 Keep the scan state at its configured path, normally `/var/lib/infra-av`.
 Mount the same queue, logs, result files, temporary storage, and quarantine in
@@ -37,10 +40,10 @@ to a separate writable quarantine remain available.
 
 Keep API configuration in a protected environment file. Retain
 `INFRA_AV_JWT_SECRET`, `INFRA_AV_BROKER_SECRET`, any previous signing key
-during a rotation, and `UUUUI_DIRECTORY_URL` so the server accepts the
+during a rotation, and `MUUUUI_DIRECTORY_URL` so the server accepts the
 gateway's signed AV identity. Keep the installed CORS origins. Worker and
 signature containers only need their role's path and ClamAV configuration.
-The UUUUI PAM broker handles Linux user sign-in on the host and issues signed
+The MUUUUI PAM broker handles Linux user sign-in on the host and issues signed
 requests to the API.
 
 Use a read-only root filesystem and the runtime's init process. Start the
@@ -65,12 +68,14 @@ and the scheduler share one lock in the scan state's `temp` directory.
 
 ## Cutover and verification
 
+The workspace installer accepts `bash installer.sh --only antivirus --dry-run` and `sudo bash installer.sh --only antivirus --apply`. Use `bash installer.sh --containers --status --modules antivirus` from the workspace root to inspect a deployment. The installer's authenticated HTTPS check connects to the loopback gateway and verifies the leaf certificate against the configured certificate at `/etc/muuuui/tls/muuuui.crt` before transmitting credentials. If verification fails after certificate rotation, compare the installed public certificate with the certificate the active listener serves.
+
 Verify `GET /api/health` on a private port and exercise a signed request with a
 benign fixture. Before final transfer, fence new scan submissions and wait
-for active jobs to finish. Pause native `uuuui-av.service` and
-`uuuui-av-worker.service` before attaching the shared state to replacements.
-Retain native units and runtime data for recovery. The native UUUUI signature
-updater is `/etc/cron.d/uuuui-av-freshclam`; check existing host FreshClam
+for active jobs to finish. Pause native `muuuui-av.service` and
+`muuuui-av-worker.service` before attaching the shared state to replacements.
+Retain native units and runtime data for recovery. The native MUUUUI signature
+updater is `/etc/cron.d/muuuui-av-freshclam`; check existing host FreshClam
 jobs before selecting which updater writes each database directory.
 
 The queue lock prevents two container workers from consuming the same job.

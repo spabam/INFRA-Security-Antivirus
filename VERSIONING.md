@@ -37,7 +37,7 @@ is available for explicit release preparation and must not move backwards.
 Two changes in the same minute share the timestamp, matching VAPT's precision.
 
 Builds and installers validate/reuse the recorded source release; rerunning an
-installation never invents a release or changes its timestamp. UUUUI's installer
+installation never invents a release or changes its timestamp. MUUUUI's installer
 validates selected versioned modules, rebuilds them and publishes their metadata.
 Standalone UI builds also validate versions. Package-manager versions, database
 migration numbers, protocol versions and external dependencies are independent
@@ -47,6 +47,6 @@ The portable source bundle includes this policy, the registry, configuration,
 self-contained standard-library Python helper and generated metadata. It excludes
 `.version.lock`, caches, credentials and runtime state. Each product carries its
 own helper so it can be copied or checked independently of its original parent
-checkout; the canonical implementation is `UUUUI/scripts/version.py`. Keep its
+checkout; the canonical implementation is `MUUUUI/scripts/version.py`. Keep its
 copies synchronized when maintaining the helper. Source files remain owned by
 `spabam:spabam` on machines where that account exists.

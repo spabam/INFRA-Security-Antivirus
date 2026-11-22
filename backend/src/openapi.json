@@ -1,11 +1,11 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "UUUUI Antivirus API",
+    "title": "MUUUUI Antivirus API",
     "version": "1",
-    "description": "VANTAGE Antivirus (ClamAV) backend. The UUUUI API contract v1 surface (/api/health, /api/capabilities, /api/openapi.json) is served natively in the standard {ok,data} envelope. The scan surface is the legacy {action,payload} dispatch at POST /api, normalized by the shared client; its full REST conversion is the remaining Tier-A step.",
-    "x-uuuui-module": "av",
-    "x-uuuui-grant": "av"
+    "description": "VANTAGE Antivirus (ClamAV) backend. The MUUUUI API contract v1 surface (/api/health, /api/capabilities, /api/openapi.json) is served natively in the standard {ok,data} envelope. The scan surface is the legacy {action,payload} dispatch at POST /api, normalized by the shared client; its full REST conversion is the remaining Tier-A step.",
+    "x-muuuui-module": "av",
+    "x-muuuui-grant": "av"
   },
   "servers": [
     {

@@ -164,7 +164,7 @@ export const loginRequest = (username: string, password: string) =>
     password,
   });
 
-// UUUUI single sign-on: exchange a broker handoff token for an INFRA-AV session.
+// MUUUUI single sign-on: exchange a broker handoff token for an INFRA-AV session.
 export const ssoRequest = (brokerToken: string) =>
   apiRequest<{ token: string }, LoginResponse>("auth.sso", { token: brokerToken });
 

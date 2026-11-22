@@ -12,6 +12,7 @@ mod version {
     include!(concat!(env!("OUT_DIR"), "/product-version.rs"));
 }
 
+use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -44,8 +45,6 @@ enum Commands {
     BootstrapUser {
         #[arg(long)]
         username: String,
-        #[arg(long)]
-        password: String,
         #[arg(long, default_value = "admin")]
         role: String,
         #[arg(long)]
@@ -84,10 +83,20 @@ async fn main() -> Result<()> {
         }
         Commands::BootstrapUser {
             username,
-            password,
             role,
             output,
         } => {
+            let stdin = std::io::stdin();
+            anyhow::ensure!(
+                !stdin.is_terminal(),
+                "pipe the bootstrap password on standard input"
+            );
+            let mut password = String::new();
+            stdin.lock().read_to_string(&mut password)?;
+            anyhow::ensure!(
+                !password.is_empty(),
+                "the bootstrap password cannot be empty"
+            );
             auth::bootstrap_user_file(&output, &username, &password, &role)?;
         }
     }

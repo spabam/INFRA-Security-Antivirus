@@ -2,7 +2,7 @@ use std::fs;
 use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Child, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -92,8 +92,7 @@ fn process_next(config: &AppConfig) -> Result<bool> {
         .as_ref()
         .map(|value| value.started_at)
         .unwrap_or_else(Utc::now);
-    let child = match Command::new(&command.program)
-        .args(&command.args)
+    let child = match command.command()
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -449,6 +448,41 @@ mod tests {
         )
         .unwrap()
         .request_id
+    }
+
+    #[test]
+    fn queue_reads_ignore_disappeared_entries_and_prefer_final_snapshots() {
+        use std::os::unix::fs::symlink;
+
+        let (root, config, target) = fixture("queue-transitions");
+        let request_id = submit_fixture(&config, &target, ClamAvOptions::default());
+        let (mut job, processing) = crate::queue::take_next_pending(&config).unwrap().unwrap();
+        // Simulate a path returned by read_dir whose queue entry has moved.
+        symlink(
+            config.pending_dir.join("absent-file"),
+            config.pending_dir.join("moved.av.json"),
+        )
+        .unwrap();
+        job.status = JobStatus::Done;
+        let final_path = config.done_dir.join(&job.filename);
+        // Reproduce the interval after publication and before unlinking the processing file.
+        crate::queue::write_job(&final_path, &job).unwrap();
+        assert!(processing.is_file());
+
+        let items = crate::queue::list_jobs(&config, 20, Some("tester")).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].request_id, request_id);
+        assert_eq!(items[0].status, JobStatus::Done);
+        assert!(crate::queue::list_jobs(&config, 20, Some("other")).unwrap().is_empty());
+        let (current, path) = crate::queue::load_job_with_path(&config, &request_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(current.status, JobStatus::Done);
+        assert_eq!(path, final_path);
+
+        fs::write(config.done_dir.join("corrupt.av.json"), "{}").unwrap();
+        assert!(crate::queue::list_jobs(&config, 20, None).is_err());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

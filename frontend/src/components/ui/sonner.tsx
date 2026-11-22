@@ -4,9 +4,9 @@ import { Toaster as Sonner, toast } from "sonner";
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const [theme, setTheme] = useState<"light" | "dark">(() => document.documentElement.dataset.uuuuiTheme === "dark" ? "dark" : "light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => document.documentElement.dataset.muuuuiTheme === "dark" ? "dark" : "light");
   useEffect(() => {
-    const update = () => setTheme(document.documentElement.dataset.uuuuiTheme === "dark" ? "dark" : "light");
+    const update = () => setTheme(document.documentElement.dataset.muuuuiTheme === "dark" ? "dark" : "light");
     window.addEventListener("vantage-appearance", update);
     return () => window.removeEventListener("vantage-appearance", update);
   }, []);

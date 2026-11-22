@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "version": "1.0.4",
+  "version": "2.0.0",
   "files": {
-    "VERSION": "d1b77b88f4b9f675a900e4143ac768a21218623cfe1703ca43162388c3271bd6",
-    "components.css": "7e705028cadfdba3a77c4ee698b91b3534bc7d852f9ce77c4aa2cb4cba4a78bc",
+    "VERSION": "c28fcca53637bc88e124af1725df13cb98c69dedefd62fb3cdbe1cdb6b760624",
+    "components.css": "6025841a094a8b134b1c1e68a45c4194dcfbf5ceee920be4b57acb296d34325d",
     "design-system.css": "dda296dbe7afa3b906cac01830529435d15903f7008ed8f21f81e31674b1ed11",
     "fonts/Inter-LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
     "fonts/InterVariable-Italic.woff2": "e564f652916db6c139570fefb9524a77c4d48f30c92928de9db19b6b5c7a262a",
@@ -13,9 +13,9 @@
     "fonts/JetBrainsMono-Regular.woff2": "a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2",
     "fonts/SOURCES.md": "ef7787d9bc3cc95cd0b7843053c54fca32818f4e68b80477e270e3617ddbedc0",
     "runtime.d.ts": "9a216795ee3ad96dbbff262dd49312c368fd08b31983352ff447d5c55058ed33",
-    "runtime.js": "9feddce98fb14ea2fdba187f738b31ab24416f9d58b0b6d72c8c1f81925f56b7",
+    "runtime.js": "fa4649a6b8da3c9f0f8105c0321ae8af304a8feccba96c22c51710a1e5ebb43a",
     "tailwind3.css": "958a9ad47dc740966c8650741064f39e8f3c8cc26507414258973a6191eff204",
-    "tokens.css": "dfb80bc17c6cf0c69e5d77af3ca637ced71b3eaa0f070feecdef8451cc6dc115",
+    "tokens.css": "8f3460c5ba1fb73bbda809ebb4c1daee7b54313b0b59622f11e70e49a7dc0354",
     "verify.py": "c97e07464dbcadfde4b15b1d69f060ab27cafdf52f0e9afe0e5a22ee9a5ec94c"
   }
 }

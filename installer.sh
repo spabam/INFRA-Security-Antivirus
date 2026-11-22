@@ -3,7 +3,7 @@
 if [[ "${1:-}" == --containers ]]; then
   shift
   project="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-  for entrypoint in "$project"/{..,../..}/{System/UUUUI,UUUUI}/containers/platform/module-entrypoint.sh; do
+  for entrypoint in "$project"/{..,../..}/{System/MUUUUI,MUUUUI}/containers/platform/module-entrypoint.sh; do
     if [[ -f "$entrypoint" ]]; then exec bash "$entrypoint" antivirus "$@"; fi
   done
   printf '%s\n' '[antivirus] Container deployment requires the complete VANTAGE checkout.' >&2
@@ -15,20 +15,20 @@ if [[ "${1:-}" == --container-image ]]; then
   exec bash "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/containers/build-image.sh" "$@"
 fi
 
-# --- VANTAGE edition: new (UUUUI-integrated) ONLY ---
+# --- VANTAGE edition: new (MUUUUI-integrated) ONLY ---
 # The old standalone edition was removed 2026-11-18. VANTAGE installs only the new,
-# UUUUI-integrated edition (one UI on :31337); 'old'/'standalone' is refused.
+# MUUUUI-integrated edition (one UI on :31337); 'old'/'standalone' is refused.
 : "${VANTAGE_EDITION:=new}"
 case "${VANTAGE_EDITION}" in
   new) ;;
-  old|standalone|2|o|O) echo "[vantage] the old standalone edition has been removed; only the new UUUUI-integrated edition is available" >&2; exit 2 ;;
+  old|standalone|2|o|O) echo "[vantage] the old standalone edition has been removed; only the new MUUUUI-integrated edition is available" >&2; exit 2 ;;
   *) echo "VANTAGE_EDITION must be 'new'" >&2; exit 2 ;;
 esac
 export VANTAGE_EDITION
-printf '[vantage] installing the new (UUUUI-integrated) edition\n' >&2
+printf '[vantage] installing the new (MUUUUI-integrated) edition\n' >&2
 # The standalone nginx web front (INFRA-AV HTTPS on :8099 + /var/www/infra-av/frontend)
-# belonged to the removed standalone edition and collides with the UUUUI broker (:8099).
-# In the integrated edition UUUUI serves INFRA-AV through its gateway (:31337), so the
+# belonged to the removed standalone edition and collides with the MUUUUI broker (:8099).
+# In the integrated edition MUUUUI serves INFRA-AV through its gateway (:31337), so the
 # front is skipped. Off by default; INFRA_AV_STANDALONE_FRONT=1 restores the retired front.
 STANDALONE_FRONT="${INFRA_AV_STANDALONE_FRONT:-0}"
 # --- end edition selector ---
@@ -80,7 +80,7 @@ BACKEND_PORT="${INFRA_AV_BACKEND_PORT:-5000}"
 NGINX_PORT="${INFRA_AV_NGINX_PORT:-8099}"
 SERVER_NAME="${INFRA_AV_SERVER_NAME:-_}"
 PAM_SERVICE="${INFRA_AV_PAM_SERVICE:-infra-av}"
-DEFAULT_ROLE="${INFRA_AV_DEFAULT_ROLE:-admin}"
+DEFAULT_ROLE="${INFRA_AV_DEFAULT_ROLE:-}"
 TLS_CERT_FILE="${INFRA_AV_TLS_CERT_FILE:-$TLS_DIR/infra-av.crt}"
 TLS_KEY_FILE="${INFRA_AV_TLS_KEY_FILE:-$TLS_DIR/infra-av.key}"
 TLS_CERT_DAYS="${INFRA_AV_TLS_CERT_DAYS:-825}"
@@ -314,11 +314,19 @@ uninstall_existing_install() {
 }
 
 install_rust() {
-  if [[ ! -x /root/.cargo/bin/cargo ]]; then
+  if [[ ! -x "${RUST_ENV_FILE%/*}/bin/cargo" ]]; then
     curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal
   fi
   # shellcheck disable=SC1090
   source "$RUST_ENV_FILE"
+  local minimum current
+  minimum="$(sed -n 's/^rust-version = "\([0-9.]*\)"$/\1/p' "$BACKEND_DIR/Cargo.toml")"
+  [[ -n "$minimum" ]] || { echo "Missing backend rust-version" >&2; return 1; }
+  current="$(rustc --version | awk '{print $2}')"
+  if ! printf '%s\n' "$minimum" "$current" | sort -V -C; then
+    rustup toolchain install "$minimum" --profile minimal --no-self-update
+    export RUSTUP_TOOLCHAIN="$minimum"
+  fi
 }
 
 check_frontend_tree() {
@@ -337,12 +345,23 @@ check_frontend_tree() {
 }
 
 ensure_generated_values() {
-  # Preserve the existing JWT secret across reinstalls so already-issued tokens
-  # and live sessions survive an upgrade. Only mint a new one on a first install
-  # or when the operator explicitly overrides it via INFRA_AV_JWT_SECRET.
-  if [[ -z "$JWT_SECRET" && -f "$ENV_FILE" ]]; then
-    JWT_SECRET="$(sed -n 's/^INFRA_AV_JWT_SECRET=//p' "$ENV_FILE" | head -n 1)"
+  if [[ -f "$ENV_FILE" ]]; then
+    if [[ -z "$JWT_SECRET" ]]; then
+      local mode
+      mode="$(stat -Lc %a -- "$ENV_FILE")"
+      if [[ "$(stat -Lc %u -- "$ENV_FILE")" != "$EUID" ]] || (( (8#$mode & 077) != 0 )); then
+        echo "The previous native signing key may have been exposed. Set a fresh INFRA_AV_JWT_SECRET after coordinating with its consumers. Rotation requires native users to sign in again." >&2
+      fi
+      JWT_SECRET="$(sed -n 's/^INFRA_AV_JWT_SECRET=//p' "$ENV_FILE" | head -n 1)"
+    fi
+    if [[ -z "$DEFAULT_ROLE" ]]; then
+      DEFAULT_ROLE="$(sed -n 's/^INFRA_AV_DEFAULT_ROLE=//p' "$ENV_FILE" | head -n 1)"
+      if [[ "$DEFAULT_ROLE" == admin ]]; then
+        echo "The stored PAM default grants admin to unlisted users. Set INFRA_AV_DEFAULT_ROLE=member to limit new sign-ins." >&2
+      fi
+    fi
   fi
+  DEFAULT_ROLE="${DEFAULT_ROLE:-member}"
   if [[ -z "$JWT_SECRET" ]]; then
     JWT_SECRET="$(openssl rand -hex 32)"
   fi
@@ -369,7 +388,7 @@ build_backend() {
   # shellcheck disable=SC1090
   source "$RUST_ENV_FILE"
   pushd "$BACKEND_DIR" >/dev/null
-  cargo build --release
+  cargo build --locked --release
   popd >/dev/null
 }
 
@@ -412,12 +431,27 @@ build_cors_origins() {
   printf '%s' "${origins[*]}"
 }
 
+# Publish a complete root-only file without inheriting an existing file's mode.
+write_private_file() (
+  local temporary
+  temporary="$(mktemp -- "$ENV_DIR/.credential.XXXXXXXX")" || return 1
+  trap 'rm -f -- "$temporary"' EXIT
+  cat >"$temporary" && mv -fT -- "$temporary" "$1"
+)
+
 write_env_file() {
-  mkdir -p "$ENV_DIR" "$DATA_DIR" "$LOG_DIR"
+  mkdir -p -m 0750 -- "$ENV_DIR"
+  local mode
+  mode="$(stat -c %a -- "$ENV_DIR")"
+  if [[ -L "$ENV_DIR" || "$(stat -c %u -- "$ENV_DIR")" != "$EUID" ]] || (( (8#$mode & 022) != 0 )); then
+    echo "Credential directory must be owned by root and writable only by root: $ENV_DIR" >&2
+    return 1
+  fi
+  mkdir -p "$DATA_DIR" "$LOG_DIR"
   local cors_origins
   cors_origins="$(build_cors_origins)"
 
-  cat >"$ENV_FILE" <<EOF
+  write_private_file "$ENV_FILE" <<EOF
 INFRA_AV_PROJECT_ROOT=$PROJECT_ROOT
 INFRA_AV_HOST=$BACKEND_HOST
 INFRA_AV_PORT=$BACKEND_PORT
@@ -445,6 +479,10 @@ bootstrap_admin_user() {
 
   if [[ "$should_replace" -eq 0 ]]; then
     local existing_user
+    # Earlier installers sometimes published the password hashes as mode 0644.
+    if [[ "$(stat -c %a -- "$USERS_FILE")" != 600 || "$(stat -c %u -- "$USERS_FILE")" != "$EUID" ]]; then
+      write_private_file "$USERS_FILE" <"$USERS_FILE"
+    fi
     existing_user="$(read_existing_fallback_username || true)"
     if [[ -n "$existing_user" ]]; then
       ADMIN_USER="$existing_user"
@@ -454,18 +492,25 @@ bootstrap_admin_user() {
     return
   fi
 
+  local generated_file=""
   if [[ -z "$ADMIN_PASSWORD" ]]; then
     ADMIN_PASSWORD="$(generate_admin_password)"
+    generated_file="$(mktemp -- "$ENV_DIR/bootstrap-password.XXXXXXXX")"
+    printf '%s\n' "$ADMIN_PASSWORD" >"$generated_file"
+    FALLBACK_PASSWORD_SUMMARY="retrieve from $generated_file as root"
+  else
+    FALLBACK_PASSWORD_SUMMARY="operator supplied"
   fi
 
-  "$INSTALLED_BINARY" bootstrap-user \
+  if ! printf '%s' "$ADMIN_PASSWORD" | "$INSTALLED_BINARY" bootstrap-user \
     --username "$ADMIN_USER" \
-    --password "$ADMIN_PASSWORD" \
     --role admin \
-    --output "$USERS_FILE"
+    --output "$USERS_FILE"; then
+    [[ -z "$generated_file" ]] || rm -f -- "$generated_file"
+    return 1
+  fi
 
   FALLBACK_ACCOUNT_MODE="created"
-  FALLBACK_PASSWORD_SUMMARY="$ADMIN_PASSWORD"
 }
 
 validate_pam_service_name() {
@@ -772,15 +817,7 @@ verify_installation() {
   fi
 
   if [[ "$STANDALONE_FRONT" == 1 ]]; then
-    if ! curl -kfsS "https://127.0.0.1:$NGINX_PORT/" >/dev/null; then
-      echo "HTTPS frontend check failed on https://127.0.0.1:$NGINX_PORT/." >&2
-      exit 1
-    fi
-
-    if [[ "$(curl -ksS -o /dev/null -w '%{http_code}' "https://127.0.0.1:$NGINX_PORT/favicon.ico")" != "204" ]]; then
-      echo "Favicon removal check failed: expected HTTPS /favicon.ico to return 204." >&2
-      exit 1
-    fi
+    verify_frontend
   fi
 
   if ! curl -fsS "http://127.0.0.1:$BACKEND_PORT/api" \
@@ -790,6 +827,25 @@ verify_installation() {
     exit 1
   fi
 
+  verify_authentication
+}
+
+verify_frontend() {
+  local tls_host="${SERVER_NAME:-localhost}"
+  if [[ "$tls_host" == "_" ]]; then tls_host=localhost; fi
+  local -a curl_options=(--disable --noproxy '*' --silent --show-error
+    --cacert "$TLS_CERT_FILE" --connect-to "$tls_host:$NGINX_PORT:127.0.0.1:$NGINX_PORT")
+  if ! curl "${curl_options[@]}" --fail "https://$tls_host:$NGINX_PORT/" >/dev/null; then
+    echo "HTTPS frontend verification failed for $tls_host using $TLS_CERT_FILE." >&2
+    return 1
+  fi
+  if [[ "$(curl "${curl_options[@]}" -o /dev/null -w '%{http_code}' "https://$tls_host:$NGINX_PORT/favicon.ico")" != "204" ]]; then
+    echo "Favicon removal check failed: expected HTTPS /favicon.ico to return 204." >&2
+    return 1
+  fi
+}
+
+verify_authentication() {
   # Authenticated checks need a password we know. When the installer REUSED a pre-existing
   # admin account (FALLBACK_ACCOUNT_MODE=reused) its password is unknown — ADMIN_PASSWORD
   # is empty — so logging in would fail with HTTP 400. The health check above already
@@ -801,9 +857,10 @@ verify_installation() {
 
   local login_json token browse_json signatures_json
   login_json="$(
-    curl -fsS "http://127.0.0.1:$BACKEND_PORT/api" \
-      -H 'Content-Type: application/json' \
-      -d "{\"action\":\"auth.login\",\"payload\":{\"username\":\"$ADMIN_USER\",\"password\":\"$ADMIN_PASSWORD\"}}"
+    printf '%s' "$ADMIN_PASSWORD" |
+      node -e 'const password = require("node:fs").readFileSync(0, "utf8");
+        process.stdout.write(JSON.stringify({ action: "auth.login", payload: { username: process.argv[1], password } }));' -- "$ADMIN_USER" |
+      curl --disable --noproxy '*' -fsS "http://127.0.0.1:$BACKEND_PORT/api" -H 'Content-Type: application/json' --data-binary @-
   )"
   token="$(printf '%s' "$login_json" | json_query "data.token")"
   if [[ -z "$token" ]]; then
@@ -812,10 +869,7 @@ verify_installation() {
   fi
 
   browse_json="$(
-    curl -fsS "http://127.0.0.1:$BACKEND_PORT/api" \
-      -H 'Content-Type: application/json' \
-      -H "Authorization: Bearer $token" \
-      -d '{"action":"scan.browse","payload":{"scanType":"directory"}}'
+    authenticated_probe "$token" '{"action":"scan.browse","payload":{"scanType":"directory"}}'
   )"
   if [[ "$(printf '%s' "$browse_json" | json_query "data.entries.length")" -lt 1 ]]; then
     echo "Scan target browser verification failed: no directory roots were returned." >&2
@@ -824,10 +878,7 @@ verify_installation() {
 
   if [[ "$ALLOW_DEVICE_SCANS" == "1" ]]; then
     browse_json="$(
-      curl -fsS "http://127.0.0.1:$BACKEND_PORT/api" \
-        -H 'Content-Type: application/json' \
-        -H "Authorization: Bearer $token" \
-        -d '{"action":"scan.browse","payload":{"scanType":"device"}}'
+      authenticated_probe "$token" '{"action":"scan.browse","payload":{"scanType":"device"}}'
     )"
     printf '%s' "$browse_json" | json_query "data.entries.length" >/dev/null || {
       echo "Device browser verification failed." >&2
@@ -836,15 +887,17 @@ verify_installation() {
   fi
 
   signatures_json="$(
-    curl -fsS "http://127.0.0.1:$BACKEND_PORT/api" \
-      -H 'Content-Type: application/json' \
-      -H "Authorization: Bearer $token" \
-      -d '{"action":"signatures.update","payload":{}}'
+    authenticated_probe "$token" '{"action":"signatures.update","payload":{}}'
   )"
   if [[ "$(printf '%s' "$signatures_json" | json_query "data.exitCode")" != "0" ]]; then
     echo "Signature update verification failed." >&2
     exit 1
   fi
+}
+
+authenticated_probe() {
+  printf 'Authorization: Bearer %s\n' "$1" |
+    curl --disable --noproxy '*' -fsS "http://127.0.0.1:$BACKEND_PORT/api" -H 'Content-Type: application/json' -H @- -d "$2"
 }
 
 fix_project_permissions() {
@@ -874,7 +927,7 @@ print_summary() {
     front_service="  $NGINX_SITE
 "
   else
-    web_access="Web UI: the unified UUUUI shell on https://<host>:31337/ (INFRA-AV tab). The standalone nginx front was removed."
+    web_access="Web UI: the unified MUUUUI shell on https://<host>:31337/ (INFRA-AV tab). The standalone nginx front was removed."
     tls_summary=""
     front_service=""
   fi
@@ -963,4 +1016,6 @@ main() {
   print_summary
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

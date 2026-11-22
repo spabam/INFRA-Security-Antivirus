@@ -9,11 +9,11 @@ pub struct AppConfig {
     pub host: String,
     pub port: u16,
     pub jwt_secret: String,
-    /// Shared secret with the UUUUI broker, used to verify the SSO handoff token
+    /// Shared secret with the MUUUUI broker, used to verify the SSO handoff token
     /// (broker GET /session/token). When unset, auth.sso is disabled.
     pub broker_secret: Option<String>,
     /// Previous broker secret, accepted during a key-rotation overlap window
-    /// (see UUUUI/shared/uuuui-identity/CONTRACT.md). Unset outside a rotation.
+    /// (see MUUUUI/shared/muuuui-identity/CONTRACT.md). Unset outside a rotation.
     pub broker_secret_previous: Option<String>,
     pub data_dir: PathBuf,
     pub pending_dir: PathBuf,
@@ -123,8 +123,8 @@ impl AppConfig {
                 .unwrap_or_else(|_| "infra-av".to_string()),
             // Least-privilege fallback: an account that authenticates but has no
             // explicit role (a PAM user absent from users.json, or a non-admin
-            // UUUUI SSO user) gets "member", not "admin". Administrators are
-            // granted explicitly (users.json, or UUUUI admin/superadmin roles).
+            // MUUUUI SSO user) gets "member", not "admin". Administrators are
+            // granted explicitly (users.json, or MUUUUI admin/superadmin roles).
             default_role: env::var("INFRA_AV_DEFAULT_ROLE")
                 .unwrap_or_else(|_| "member".to_string()),
             users_file,

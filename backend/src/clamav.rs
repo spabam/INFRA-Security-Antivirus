@@ -1,5 +1,8 @@
-use std::fs;
-use std::os::unix::fs::FileTypeExt;
+use std::fs::{self, File, OpenOptions};
+use std::io::ErrorKind;
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -9,12 +12,41 @@ use regex::Regex;
 use crate::config::AppConfig;
 use crate::models::{ClamAvOptions, ScanSummary, ScanType};
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct CommandSpec {
     pub program: String,
     pub args: Vec<String>,
     pub preview: String,
     pub log_path: PathBuf,
+    output_dirs: Vec<(usize, File)>,
+}
+
+impl CommandSpec {
+    pub fn command(&self) -> Command {
+        let mut args = self.args.clone();
+        let mut descriptors = Vec::new();
+        for (index, directory) in &self.output_dirs {
+            let fd = directory.as_raw_fd();
+            let (option, _) = args[*index].split_once('=').expect("directory option");
+            args[*index] = format!("{option}=/proc/self/fd/{fd}");
+            descriptors.push(fd);
+        }
+        let mut command = Command::new(&self.program);
+        command.args(args);
+        // Only the scanner child inherits these pinned directories. fcntl is
+        // async-signal-safe between fork and exec.
+        unsafe {
+            command.pre_exec(move || {
+                for fd in &descriptors {
+                    if libc::fcntl(*fd, libc::F_SETFD, 0) == -1 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+                Ok(())
+            });
+        }
+        command
+    }
 }
 
 pub fn build_command(
@@ -40,12 +72,16 @@ pub fn build_command(
     let database_dir = validate_optional_database_path(config, options.database.as_str())?;
     let temp_dir = validate_temp_dir(config, options.tempdir.as_str())?;
 
+    if Path::new(username).file_name() != Some(std::ffi::OsStr::new(username)) {
+        bail!("invalid account name for scanner logs");
+    }
     let log_dir = config.log_dir.join(username);
     fs::create_dir_all(&log_dir)
         .with_context(|| format!("failed to create {}", log_dir.display()))?;
     let log_path = log_dir.join(format!("{request_id}.clamscan.log"));
 
     let mut args = vec![format!("--log={}", log_path.display())];
+    let mut output_dirs = Vec::new();
 
     if options.recursive && scan_type == ScanType::Directory {
         args.push("--recursive".to_string());
@@ -57,13 +93,11 @@ pub fn build_command(
         args.push("--remove=yes".to_string());
     }
     if let Some(path) = move_dir {
-        fs::create_dir_all(&path)
-            .with_context(|| format!("failed to create {}", path.display()))?;
+        output_dirs.push((args.len(), open_directory(&path, true)?));
         args.push(format!("--move={}", path.display()));
     }
     if let Some(path) = copy_dir {
-        fs::create_dir_all(&path)
-            .with_context(|| format!("failed to create {}", path.display()))?;
+        output_dirs.push((args.len(), open_directory(&path, true)?));
         args.push(format!("--copy={}", path.display()));
     }
 
@@ -179,6 +213,7 @@ pub fn build_command(
     if !options.normalize {
         args.push("--normalize=no".to_string());
     }
+    output_dirs.push((args.len(), open_directory(&temp_dir, true)?));
     args.push(format!("--tempdir={}", temp_dir.display()));
     if options.leave_temps {
         args.push("--leave-temps=yes".to_string());
@@ -191,6 +226,7 @@ pub fn build_command(
         preview: render_preview(&config.clamscan_bin, &args),
         args,
         log_path,
+        output_dirs,
     })
 }
 
@@ -356,25 +392,54 @@ fn validate_target(config: &AppConfig, target: &str, scan_type: ScanType) -> Res
     Ok(resolved)
 }
 
-/// Confine a caller-supplied path to one of `roots`. A `starts_with` check on
-/// the raw path is not enough: component-wise `starts_with` accepts
-/// `<root>/../../escape`, so a `..` could redirect clamscan's `--move`/`--copy`/
-/// `--database`/`--tempdir` outside the intended directory. We reject any `..`
-/// component outright, and — resolving symlinks whenever the path (or a root)
-/// already exists — require the resolved location to stay under a resolved root,
-/// so a symlink cannot redirect writes out either.
-fn within_roots(path: &Path, roots: &[PathBuf]) -> bool {
-    if path
-        .components()
-        .any(|component| component == Component::ParentDir)
-    {
-        return false;
+/// Resolve the deepest existing ancestor before appending missing components.
+/// A dangling symlink exists but cannot be resolved, so it fails closed.
+fn resolve_path(path: &Path) -> Option<PathBuf> {
+    if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
+        return None;
     }
-    let resolved = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    roots.iter().any(|root| {
-        let root = fs::canonicalize(root).unwrap_or_else(|_| root.clone());
-        resolved.starts_with(&root)
-    })
+    for ancestor in path.ancestors() {
+        match fs::symlink_metadata(ancestor) {
+            Ok(_) => {
+                let mut resolved = fs::canonicalize(ancestor).ok()?;
+                if ancestor != path {
+                    resolved.push(path.strip_prefix(ancestor).ok()?);
+                }
+                return Some(resolved);
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+fn within_roots(path: &Path, roots: &[PathBuf]) -> Option<PathBuf> {
+    let resolved = resolve_path(path)?;
+    roots.iter().filter_map(|root| resolve_path(root))
+        .any(|root| resolved.starts_with(root)).then_some(resolved)
+}
+
+/// Open or create the checked absolute directory relative to pinned parents.
+/// Each open rejects a symlink introduced after path validation.
+pub(crate) fn open_directory(path: &Path, create: bool) -> Result<File> {
+    let open = |path: &Path| OpenOptions::new().read(true)
+        .custom_flags(libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW).open(path);
+    let mut parent = open(Path::new("/"))?;
+    for component in path.strip_prefix("/")?.components() {
+        let Component::Normal(name) = component else { bail!("invalid scanner output directory") };
+        let child = PathBuf::from(format!("/proc/self/fd/{}", parent.as_raw_fd())).join(name);
+        parent = match open(&child) {
+            Err(error) if create && error.kind() == ErrorKind::NotFound => {
+                match fs::DirBuilder::new().mode(0o700).create(&child) {
+                    Err(error) if error.kind() != ErrorKind::AlreadyExists => return Err(error.into()),
+                    _ => open(&child)?,
+                }
+            }
+            result => result?,
+        };
+    }
+    Ok(parent)
 }
 
 fn validate_optional_write_path(config: &AppConfig, value: &str) -> Result<Option<PathBuf>> {
@@ -387,14 +452,8 @@ fn validate_optional_write_path(config: &AppConfig, value: &str) -> Result<Optio
         bail!("write path must be absolute");
     }
 
-    if !within_roots(&path, &config.allowed_write_roots) {
-        bail!(
-            "write path {} is outside the allowed write roots",
-            path.display()
-        );
-    }
-
-    Ok(Some(path))
+    within_roots(&path, &config.allowed_write_roots).map(Some)
+        .with_context(|| format!("write path {} is outside the allowed write roots", path.display()))
 }
 
 fn validate_optional_database_path(config: &AppConfig, value: &str) -> Result<Option<PathBuf>> {
@@ -410,36 +469,17 @@ fn validate_optional_database_path(config: &AppConfig, value: &str) -> Result<Op
         bail!("database path {} does not exist", path.display());
     }
 
-    if !within_roots(&path, &config.allowed_database_roots) {
-        bail!(
-            "database path {} is outside the allowed database roots",
-            path.display()
-        );
-    }
-
-    Ok(Some(path))
+    within_roots(&path, &config.allowed_database_roots).map(Some)
+        .with_context(|| format!("database path {} is outside the allowed database roots", path.display()))
 }
 
 fn validate_temp_dir(config: &AppConfig, value: &str) -> Result<PathBuf> {
-    if value.trim().is_empty() {
-        fs::create_dir_all(&config.temp_dir)
-            .with_context(|| format!("failed to create {}", config.temp_dir.display()))?;
-        return Ok(config.temp_dir.clone());
-    }
-
-    let path = PathBuf::from(value.trim());
+    let path = if value.trim().is_empty() { config.temp_dir.clone() } else { PathBuf::from(value.trim()) };
     if !path.is_absolute() {
         bail!("tempdir must be absolute");
     }
-    if !within_roots(&path, std::slice::from_ref(&config.temp_dir)) {
-        bail!(
-            "tempdir {} must stay under {}",
-            path.display(),
-            config.temp_dir.display()
-        );
-    }
-    fs::create_dir_all(&path).with_context(|| format!("failed to create {}", path.display()))?;
-    Ok(path)
+    within_roots(&path, std::slice::from_ref(&config.temp_dir))
+        .with_context(|| format!("tempdir {} must stay under {}", path.display(), config.temp_dir.display()))
 }
 
 fn push_if_non_empty(args: &mut Vec<String>, flag: &str, value: &str) {
@@ -490,7 +530,7 @@ mod tests {
     }
 
     use super::{render_preview, within_roots};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     #[test]
     fn preview_quotes_paths_with_spaces() {
@@ -506,19 +546,34 @@ mod tests {
 
     #[test]
     fn within_roots_rejects_parent_dir_escapes() {
-        let roots = vec![PathBuf::from("/var/lib/infra-av/quarantine")];
-        // In-root paths are accepted (they need not exist yet).
-        assert!(within_roots(
-            Path::new("/var/lib/infra-av/quarantine/moved"),
-            &roots
-        ));
-        // A `..` component that lexically climbs out is rejected even though a
-        // naive component-wise starts_with would accept it.
-        assert!(!within_roots(
-            Path::new("/var/lib/infra-av/quarantine/../../../etc"),
-            &roots
-        ));
-        // A sibling outside the root is rejected.
-        assert!(!within_roots(Path::new("/etc/cron.d"), &roots));
+        let root = std::env::temp_dir().join(format!("infra-av-validation-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let roots = std::slice::from_ref(&root);
+        assert!(within_roots(&root.join("moved"), roots).is_some());
+        assert!(within_roots(&root.join("../outside"), roots).is_none());
+        assert!(within_roots(Path::new("/etc/cron.d"), roots).is_none());
+        std::fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn new_output_directories_stay_under_allowed_roots() {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+
+        let base = std::env::temp_dir().join(format!("infra-av-output-{}", uuid::Uuid::new_v4()));
+        let allowed = base.join("allowed");
+        let outside = base.join("outside");
+        fs::create_dir_all(&allowed).unwrap();
+        fs::create_dir(&outside).unwrap();
+        symlink(&outside, allowed.join("alias")).unwrap();
+        symlink(base.join("missing"), allowed.join("dangling")).unwrap();
+        let roots = std::slice::from_ref(&allowed);
+        assert!(within_roots(&allowed.join("alias/new"), roots).is_none());
+        assert!(within_roots(&allowed.join("dangling/new"), roots).is_none());
+        let checked = within_roots(&allowed.join("new/child"), roots).unwrap();
+        symlink(&outside, allowed.join("new")).unwrap();
+        assert!(super::open_directory(&checked, true).is_err());
+        assert!(!outside.join("child").exists());
+        fs::remove_dir_all(base).unwrap();
     }
 }

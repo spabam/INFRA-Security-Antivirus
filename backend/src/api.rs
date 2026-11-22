@@ -24,6 +24,11 @@ struct AppState {
     config: AppConfig,
 }
 
+/// HTTP worker threads: one per CPU, at most eight (the API is a light JSON service).
+fn http_workers() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get()).clamp(1, 8)
+}
+
 pub async fn run_server(config: AppConfig) -> Result<()> {
     let bind_address = format!("{}:{}", config.host, config.port);
     let state = AppState {
@@ -36,16 +41,19 @@ pub async fn run_server(config: AppConfig) -> Result<()> {
             .app_data(web::Data::new(state.clone()))
             .wrap(cors)
             // Legacy action API ({action,payload}); accepted with and without a
-            // trailing slash so the UUUUI gateway (/api/av/ -> /api/) and the
+            // trailing slash so the MUUUUI gateway (/api/av/ -> /api/) and the
             // standalone/embedded paths (-> /api) both reach it.
             .route("/api", web::post().to(api_handler))
             .route("/api/", web::post().to(api_handler))
-            // UUUUI API contract v1 surface (GET; liveness/schema need no auth —
+            // MUUUUI API contract v1 surface (GET; liveness/schema need no auth —
             // the gateway enforces the module grant). Envelope {ok,data}.
             .route("/api/health", web::get().to(health_route))
             .route("/api/capabilities", web::get().to(capabilities_route))
             .route("/api/openapi.json", web::get().to(openapi_route))
     })
+    // actix starts one worker per CPU by default. On large hosts that uses
+    // most of the container's process limit, which scans also need.
+    .workers(http_workers())
     // Allow in-flight requests to finish briefly, then release HTTP workers
     // before systemd's service stop deadline.
     .shutdown_timeout(5)
@@ -67,7 +75,7 @@ async fn api_handler(
     }
 }
 
-// --- UUUUI API contract v1 surface -----------------------------------------
+// --- MUUUUI API contract v1 surface -----------------------------------------
 const CONTRACT_VERSION: &str = "1";
 const OPENAPI_JSON: &str = include_str!("openapi.json");
 
@@ -112,12 +120,12 @@ async fn dispatch(
     match envelope.action.as_str() {
         "auth.login" => {
             if auth::directory_enabled() {
-                return Ok(forbidden("Sign in through UUUUI"));
+                return Ok(forbidden("Sign in through MUUUUI"));
             }
             let payload: LoginRequest =
                 serde_json::from_value(envelope.payload).context("invalid login payload")?;
-            let role = auth::authenticate(&state.config, &payload.username, &payload.password)?;
-            let token = auth::issue_token(&state.config, &payload.username, &role)?;
+            let (role, source) = auth::authenticate(&state.config, &payload.username, &payload.password)?;
+            let token = auth::issue_token(&state.config, &payload.username, &role, source)?;
             Ok(ok(LoginResponse {
                 token,
                 username: payload.username,
@@ -127,7 +135,7 @@ async fn dispatch(
         "auth.sso" => {
             if auth::directory_enabled() {
                 let claims = claims_from_request(&request, &state.config)?;
-                let token = auth::issue_token(&state.config, &claims.sub, &claims.role)?;
+                let token = auth::issue_token(&state.config, &claims.sub, &claims.role, auth::AccountSource::Broker)?;
                 return Ok(ok(LoginResponse {
                     token,
                     username: claims.sub,
@@ -146,14 +154,14 @@ async fn dispatch(
             let payload: SsoRequest =
                 serde_json::from_value(envelope.payload).context("invalid sso payload")?;
             let (username, roles) = auth::verify_broker_token(secret, &payload.token)?;
-            // UUUUI admins/superadmins map to the AV admin role; everyone else to
+            // MUUUUI admins/superadmins map to the AV admin role; everyone else to
             // the configured default role.
             let role = if roles.iter().any(|r| r == "admin" || r == "superadmin") {
                 "admin".to_string()
             } else {
                 state.config.default_role.clone()
             };
-            let token = auth::issue_token(&state.config, &username, &role)?;
+            let token = auth::issue_token(&state.config, &username, &role, auth::AccountSource::Broker)?;
             Ok(ok(LoginResponse {
                 token,
                 username,
@@ -262,7 +270,7 @@ async fn dispatch(
         }
         "scan.folder-evidence" => {
             let assertion = request.headers()
-                .get("X-UUUUI-Identity")
+                .get("X-MUUUUI-Identity")
                 .ok_or_else(|| anyhow!("invalid token: project evidence assertion is required"))?
                 .to_str()
                 .context("invalid token: project evidence assertion")?;
@@ -422,8 +430,8 @@ fn claims_from_request(request: &HttpRequest, config: &AppConfig) -> Result<auth
     if auth::directory_enabled() {
         let assertion = request
             .headers()
-            .get("X-UUUUI-Identity")
-            .ok_or_else(|| anyhow!("invalid token: UUUUI sign-in is required"))?
+            .get("X-MUUUUI-Identity")
+            .ok_or_else(|| anyhow!("invalid token: MUUUUI sign-in is required"))?
             .to_str()
             .context("invalid token: directory identity header")?;
         return auth::directory_claims(config, assertion);

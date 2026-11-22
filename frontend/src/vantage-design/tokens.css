@@ -40,7 +40,7 @@
   --u-nav-h: var(--v-control-height); --u-sidebar-w: var(--v-sidebar-width); --u-pad: var(--v-gutter);
   color-scheme: light;
 }
-:root.dark, :root[data-theme="dark"], :root[data-uuuui-theme="dark"] {
+:root.dark, :root[data-theme="dark"], :root[data-muuuui-theme="dark"] {
   --v-canvas: #0b1220; --v-surface: #111827; --v-surface-hover: #1e293b;
   --v-text: #e5e7eb; --v-text-muted: #94a3b8; --v-border: #334155;
   --v-input-border: #64748b; --v-primary: #38bdf8; --v-primary-hover: #7dd3fc;

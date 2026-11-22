@@ -1,11 +1,10 @@
 # INFRA-AV
 
 The product lives in `Vulnerabilities/Antivirus/` and is also called INFRA-AV.
-In UUUUI, open **Antivirus** under **SAST** when both modules are installed, or
-open the **Antivirus** tab directly. Choose **Documentation** in its header to
+In MUUUUI, open **Security → Local scans → Antivirus**. If Antivirus is your only available local scan tool, **Local scans** opens it directly. Choose **Documentation** in its header to
 browse and search the [Antivirus Operator Manual](docs/OPERATOR-MANUAL.md).
-Use **Platform documentation** in the UUUUI footer for shared permissions
-and assistance. [UUUUI Operator Manual](../../System/UUUUI/docs/OPERATOR-MANUAL.md)
+Use **Help** in the MUUUUI footer for shared permissions
+and assistance. [MUUUUI Operator Manual](../../System/MUUUUI/docs/OPERATOR-MANUAL.md)
 
 In SAST **AI Check**, a review can include the latest accessible directory
 report for the selected project folder. Antivirus supplies scan counts and
@@ -17,15 +16,19 @@ INFRA-AV is a split frontend/backend antivirus web interface powered by ClamAV:
 - `backend/`: Rust + Actix-Web API plus a cron-friendly worker that reads queued JSON jobs and runs `clamscan`.
 - `installer.sh`: end-to-end Debian installer for ClamAV, Rust, Node, nginx, systemd, and cron.
 
-## Project Status
+## Platform deployment
+
+From the workspace root, preview the module with `bash installer.sh --only antivirus --dry-run` and apply it with `sudo bash installer.sh --only antivirus --apply`. The three roles are `sast-av-api`, `sast-av-worker` and `sast-av-signatures`. Persistent queue state and retained results survive container replacement. The worker scans registered Drive mounts read-only. In the UI, superadministrators with Drive installed and enabled can switch the target source from **Local filesystem** to **Drive storage**. [Deployment and verification](containers/README.md)
+
+## Native backend and historical web frontend
 
 The original codebase was a frontend-only Vite app with a README describing a non-existent Flask backend. The implemented project now matches the working architecture below:
 
 1. The React UI sends only `POST /api` requests with an `action` field, as required by `TODO.md`.
 2. The Rust backend authenticates users through PAM first, falls back to the local INFRA-AV user file, validates scan requests, writes enriched JSON queue files, and exposes scan, browse, control, health, and signature actions.
 3. The worker reads pending queue JSON files, rebuilds the `clamscan` argv list safely, executes the real `clamscan` process without a shell, supports pause/resume/stop signaling, parses the summary, and stores the result.
-4. nginx serves the frontend over HTTPS only and reverse-proxies `/api` to the Rust backend.
-5. cron runs the worker periodically in production.
+4. On an integrated host, the MUUUUI gateway serves Antivirus. Older installations may also have a dedicated HTTPS frontend.
+5. The native project installer schedules its worker with cron. The container deployment runs `sast-av-worker`.
 
 ## Directory Layout
 
@@ -128,9 +131,10 @@ The frontend still submits the raw scan request shape, but the backend stores an
 - Device scans follow `INFRA_AV_ALLOW_DEVICE_SCANS`; the installer enables them by default
 - `remove`, `move`, and `copy` are mutually exclusive
 - `log` from the browser is ignored; the backend writes its own log path
-- `database`, `move`, `copy`, and `tempdir` are restricted to safe server roots —
-  the check rejects any `..` component and resolves symlinks before comparing, so
-  a path cannot climb out of (or be redirected out of) an allowed root
+- `database`, `move`, `copy`, and `tempdir` use configured server roots.
+  The backend resolves existing ancestors before creating directories and keeps
+  each quarantine and temporary directory open until the scanner finishes.
+  The target browser lists regular files and directories and skips symbolic links.
 - The original frontend bug `--alert-broken-executables` was fixed to `--alert-broken=yes`
 - Symlink behavior now explicitly uses `--follow-dir-symlinks=0|1` and `--follow-file-symlinks=0|1`
 
@@ -142,7 +146,10 @@ Access rules for the scan API:
   (no `/` or `..`), so it cannot traverse out of the queue directory
 - An authenticated account with no explicit role defaults to `member`
   (least privilege); administrators are granted explicitly via `users.json` or a
-  UUUUI admin/superadmin role, never implicitly
+  MUUUUI admin/superadmin role, never implicitly
+- Removing a locally managed account or changing its role revokes its existing
+  standalone sessions. After an upgrade, PAM and broker users with older
+  standalone tokens may need to sign in again.
 
 ## Frontend Notes
 
@@ -162,7 +169,7 @@ The frontend now:
 ## Installer
 
 From the Antivirus directory in a complete VANTAGE checkout, deploy or
-upgrade the UUUUI service with `sudo bash installer.sh --containers --apply`.
+upgrade the MUUUUI service with `sudo bash installer.sh --containers --apply`.
 The same entrypoint supports `--containers --dry-run` and
 `--containers --status`. [Antivirus container deployment](containers/README.md)
 
@@ -175,17 +182,17 @@ sudo ./installer.sh
 
 The installer will:
 
-1. Stop and remove the previous deployment's regenerable service artifacts (systemd unit, cron, nginx site, PAM policy, deployed frontend and binary). A reinstall is **non-destructive**: `/etc/infra-av` (JWT secret and `users.json`) and `/var/lib/infra-av` (scan history and quarantine) are preserved, and the existing JWT secret is reused so live sessions survive the upgrade.
-2. Install ClamAV, nginx, cron, Node.js, npm, and Rust if missing.
+1. Stop and remove the previous deployment's regenerable service artifacts (systemd unit, cron, nginx site, PAM policy, deployed frontend and binary). A reinstall preserves existing accounts, scan history and quarantine. It also preserves the native JWT signing key unless the operator supplies a replacement. If the installer flags an old key file's permissions, coordinate rotation with any other consumers and supply a fresh `INFRA_AV_JWT_SECRET`. Native users sign in again after rotation.
+2. Install ClamAV, nginx, cron, Node.js, npm, and Rust if missing. The native build requires Rust 1.89 or newer. The installer selects the minimum supported toolchain for this build if the active one is older.
 3. Write an INFRA-AV-managed `/etc/clamav/freshclam.conf`, disable the conflicting `clamav-freshclam` daemon, and switch updates to one-shot `freshclam --stdout`.
 4. Build the Rust backend in `backend/target/release/`, then deploy the binary to `/usr/local/lib/infra-av/infra-av-backend` — a stable path outside the source tree, so the post-install workspace cleanup (which removes build artifacts such as `target/`) cannot delete the binary the systemd service and cron worker execute.
 5. Build the frontend into `frontend/dist/`.
-6. Generate `/etc/infra-av/backend.env`.
-7. Generate `/etc/infra-av/users.json` with a bcrypt-hashed local fallback admin user.
+6. Generate a root-only `/etc/infra-av/backend.env`.
+7. Store the local fallback administrator's bcrypt hash in `/etc/infra-av/users.json`. For a newly generated password, the summary gives the root-only file in `/etc/infra-av` where the operator can retrieve it. Remove that file after saving the password in the intended credential store.
 8. Install `/etc/pam.d/infra-av` so Linux system credentials can authenticate against INFRA-AV.
 9. Install a systemd service for the backend API.
 10. Install `/etc/cron.d/infra-av` for the worker and freshclam updates.
-11. Generate or reuse a TLS certificate and install an HTTPS-only nginx site on a configurable port.
+11. Set up a separate HTTPS frontend only if the retired native front was explicitly enabled. The default installation uses MUUUUI's gateway.
 12. Warm the ClamAV signature database and verify `auth.login`, `scan.browse`, and `signatures.update`.
 
 To remove the deployment **and purge all its data** (service artifacts plus `/etc/infra-av`, `/var/lib/infra-av`, `/var/log/infra-av` and `/usr/local/lib/infra-av`):
@@ -200,7 +207,7 @@ sudo ./installer.sh uninstall
 - `INFRA_AV_NGINX_PORT`: nginx listen port, default `8099`
 - `INFRA_AV_SERVER_NAME`: nginx server_name, default `_`
 - `INFRA_AV_PAM_SERVICE`: PAM service name, default `infra-av`
-- `INFRA_AV_DEFAULT_ROLE`: role granted to PAM-authenticated users not listed in the local user file, default `admin`
+- `INFRA_AV_DEFAULT_ROLE` sets the role granted to unlisted PAM users. New installations use `member`. An upgrade preserves the stored role unless an operator supplies an override.
 - `INFRA_AV_TLS_CERT_FILE`: optional TLS certificate path; autogenerated if missing
 - `INFRA_AV_TLS_KEY_FILE`: optional TLS private key path; autogenerated if missing
 - `INFRA_AV_TLS_CERT_DAYS`: self-signed certificate lifetime, default `825`
@@ -245,9 +252,9 @@ That lets the web UI accept a normal Linux username and password while still kee
 - The frontend `Update Signatures` button calls the backend action that runs the same one-shot update flow.
 - Running `freshclam` as an unprivileged user still cannot update `/var/lib/clamav`, which is expected.
 
-## nginx Specification
+## Historical native HTTPS frontend
 
-The generated nginx site serves the built frontend over TLS and reverse-proxies the API:
+For existing deployments that explicitly enabled the retired frontend, its nginx site serves the built frontend over TLS and reverse-proxies the API:
 
 ```nginx
 server {
@@ -271,7 +278,7 @@ server {
 }
 ```
 
-The installer intentionally uses a dedicated HTTPS port by default to avoid conflicts with existing nginx sites. Change `INFRA_AV_NGINX_PORT` if `8099` is already in use.
+The native project installer leaves this site disabled by default. Port 8099 is normally used by the MUUUUI broker. Open Antivirus through MUUUUI at `/av`.
 
 ## Verification
 
@@ -298,7 +305,7 @@ publishing a stopped result, so a competing worker cannot execute it after a
 successful pending cancellation. Reports and the interface show missing summaries
 as unknown; only a completed scan with an explicit clean summary and zero detected
 files is labelled clean. Changes ship in the backend/frontend source and are
-rebuilt by both the standalone installer and UUUUI's normal installer.
+rebuilt from the source tree by the applicable native or container installer.
 
 If you want the frontend linter to run cleanly, run it without parallel build jobs. ESLint 9 and the Vite config loader can race on a transient generated timestamp module when build and lint are started at the same time.
 
@@ -327,31 +334,27 @@ test -x "$HOME/.venv/bin/python" || python3 -m venv "$HOME/.venv"
 Activation is unnecessary. Always invoke `$HOME/.venv/bin/python` directly and run pip only as `$HOME/.venv/bin/python -m pip`. Containers use the container account's `$HOME/.venv`; only explicitly documented OS-managed service runtimes are exceptions.
 <!-- VANTAGE-PYTHON-ENV-STANDARD:END -->
 
-## UUUUI unified interface
+## MUUUUI unified interface
 
-INFRA-AV is also the **Antivirus** module of the VANTAGE UUUUI interface. The same
+INFRA-AV is also the **Antivirus** module of the VANTAGE MUUUUI interface. The same
 Rust backend serves both modes:
 
-- **Standalone:** its own HTTPS origin + login (unchanged).
-- **Unified:** the UUUUI shell mounts a native Antivirus page (`/av`) that calls
+- **Native backend:** the project installer configures a local service. Existing installations with the retired dedicated frontend can expose their own HTTPS origin and login.
+- **Unified:** the MUUUUI shell mounts a native Antivirus page (`/av`) that calls
   the backend through the gateway at `/api/av/` (loopback `127.0.0.1:8090`).
-  Since 2026-11-17 the page sits in UUUUI's **SAST** tab, beside VANTAGE SAST,
-  with a **SAST · Antivirus** switch, when SAST is installed too. On a host
-  without SAST it is the **Antivirus** tab itself. INFRA-AV remains a separate
-  module, with its own installer, activation switch and user grant; only the
-  UUUUI shell groups the two (`UUUUI/shell/src/modules.ts` `sharedTabs`).
+  The MUUUUI shell groups Antivirus with SAST and AI check in **Security → Local scans** according to availability. Antivirus retains its own installer, activation switch and user grant.
 
-**Single sign-on.** The backend accepts the UUUUI broker hand-off token: the tab
+**Single sign-on.** The backend accepts the MUUUUI broker hand-off token: the tab
 fetches `GET /api/session/token` and posts `{"action":"auth.sso","payload":{"token":…}}`
 to `/api/av/`; the backend verifies it with `INFRA_AV_BROKER_SECRET` (the same
-value as the UUUUI broker's `UUUUI_BACKEND_SECRET`, HS256) and issues its own
+value as the MUUUUI broker's `MUUUUI_BACKEND_SECRET`, HS256) and issues its own
 token — no second login. Unset `INFRA_AV_BROKER_SECRET` ⇒ `auth.sso` disabled and
-standalone behaviour is unchanged (`backend/src/auth.rs::verify_broker_token`).
+native authentication continues to use its own configuration (`backend/src/auth.rs::verify_broker_token`).
 
 **Directory identity.** Under the gateway the backend also receives a per-request
-`X-UUUUI-Identity` assertion (the broker's signed directory token, `aud: av`) and
-verifies it locally per the shared **UUUUI identity-assertion contract**
-(`UUUUI/shared/uuuui-identity/CONTRACT.md`): HS256 only, `aud=av`, not expired,
+`X-MUUUUI-Identity` assertion (the broker's signed directory token, `aud: av`) and
+verifies it locally per the shared **MUUUUI identity-assertion contract**
+(`MUUUUI/shared/muuuui-identity/CONTRACT.md`): HS256 only, `aud=av`, not expired,
 lifetime ≤ 120 s and `iat` not in the future
 (`backend/src/auth.rs::verify_directory_identity`). It accepts a rotation key set
 — `INFRA_AV_BROKER_SECRET` plus, during a rotation overlap window,
@@ -361,7 +364,7 @@ case battery the Node, Go and Python verifiers use, so all four stay in lock-ste
 
 Allowed scan roots default to `/home`, `/srv`, `/tmp`
 (`INFRA_AV_ALLOWED_SCAN_ROOTS`); targets outside them are rejected with a clear
-error. Verified end-to-end through the UUUUI tab: a scan of an EICAR test file
+error. Verified end-to-end through the MUUUUI tab: a scan of an EICAR test file
 reports `Eicar-Test-Signature FOUND` with a full ClamAV summary and report.
 
 ## Product versions
@@ -370,10 +373,10 @@ This product now uses VAPT's `10.<release>.<YYYYMMDDHHMM>` scheme. The headline 
 
 ## VANTAGE design system
 
-The standalone AV frontend and its UUUUI deployment use the same local VANTAGE
+The standalone AV frontend and its MUUUUI deployment use the same local VANTAGE
 release: Inter for interface/prose, JetBrains Mono for commands, semantic light
 and dark colors, and comfortable/compact density. The standalone header exposes
-appearance controls; UUUUI owns these preferences when the module is embedded.
+appearance controls; MUUUUI owns these preferences when the module is embedded.
 A synchronous external appearance script runs before styles and the React bundle,
 so a saved dark theme/compact density also applies during a slow or failed app
 load. Vite serves that local runtime in development and publishes it with the
@@ -381,9 +384,9 @@ verified design snapshot; its URL follows `VITE_BASE`. The existing scan lifecyc
 controls and report HTML are preserved.
 
 The complete snapshot is in `frontend/src/vantage-design`. Do not edit generated
-snapshot files: update `UUUUI/design-system`, run its `scripts/design-system.py sync`,
+snapshot files: update `MUUUUI/design-system`, run its `scripts/design-system.py sync`,
 and bump the affected products with their version scripts. A standalone checkout
-needs no UUUUI sibling to build. `npm run build`, `npm run build:dev`, direct Vite
+needs no MUUUUI sibling to build. `npm run build`, `npm run build:dev`, direct Vite
 production builds and `installer.sh` verify the manifest and font licenses before
 publishing. The build copies the full release to `dist/vantage-design`; deploy it
 with the app assets. A rollback restores matching app and design assets together.
@@ -407,4 +410,4 @@ HTTP shutdown loop during upgrades. The API allows five seconds for requests
 to drain, keeping normal service restarts within systemd's stop deadline.
 The backend lifecycle suite includes a slow-probe shutdown regression using
 only disposable paths and a local fixture command. The normal installers build
-and deploy this behavior for both the engine service and UUUUI integration.
+and deploy this behavior for both the engine service and MUUUUI integration.

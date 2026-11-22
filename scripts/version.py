@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable VANTAGE product versions. Canonical helper: UUUUI/scripts/version.py.
+"""Portable VANTAGE product versions. Canonical helper: MUUUUI/scripts/version.py.
 
 Copies travel with each product so standalone checkouts need only Python 3.
 Package-manager, protocol and dependency versions are independent of this registry.

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
+use std::io::ErrorKind;
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 
@@ -121,14 +122,17 @@ pub fn load_job_with_path(
         &config.failed_dir,
     ];
 
+    let mut current = None;
     for directory in locations {
         let path = directory.join(format!("{request_id}.av.json"));
-        if path.exists() {
-            return Ok(Some((read_job(&path)?, path)));
+        if let Some(job) = read_job_if_present(&path)? {
+            // The worker publishes the final snapshot before removing its
+            // processing copy. In that overlap the later directory wins.
+            current = Some((job, path));
         }
     }
 
-    Ok(None)
+    Ok(current)
 }
 
 /// List recent jobs. When `owner` is `Some`, only jobs submitted by that user
@@ -145,33 +149,45 @@ pub fn list_jobs(
         &config.done_dir,
         &config.failed_dir,
     ];
-    let mut items = Vec::new();
+    let mut current = BTreeMap::new();
 
     for directory in locations {
-        if !directory.exists() {
-            continue;
-        }
-        for path in fs::read_dir(directory)
-            .with_context(|| format!("failed to read {}", directory.display()))?
-            .filter_map(|entry| entry.ok().map(|value| value.path()))
-            .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-        {
-            let job = read_job(&path)?;
-            if let Some(owner) = owner
-                && job.submitted_by != owner
-            {
+        let entries = match fs::read_dir(directory) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(error).with_context(|| format!("failed to read {}", directory.display()));
+            }
+        };
+        for entry in entries {
+            let path = match entry {
+                Ok(value) => value.path(),
+                Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("failed to enumerate {}", directory.display()));
+                }
+            };
+            if path.extension().is_none_or(|ext| ext != "json") {
                 continue;
             }
-            items.push(ScanListItem {
-                request_id: job.request_id,
-                status: job.status,
-                target: job.target,
-                submitted_by: job.submitted_by,
-                submitted_at: job.submitted_at,
-            });
+            if let Some(job) = read_job_if_present(&path)? {
+                current.insert(job.request_id.clone(), job);
+            }
         }
     }
 
+    let mut items = current
+        .into_values()
+        .filter(|job| owner.is_none_or(|owner| job.submitted_by == owner))
+        .map(|job| ScanListItem {
+            request_id: job.request_id,
+            status: job.status,
+            target: job.target,
+            submitted_by: job.submitted_by,
+            submitted_at: job.submitted_at,
+        })
+        .collect::<Vec<_>>();
     items.sort_by_key(|item| std::cmp::Reverse(item.submitted_at));
     items.truncate(limit);
     Ok(items)
@@ -330,6 +346,21 @@ pub fn read_job(path: &Path) -> Result<QueuedJob> {
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     serde_json::from_str::<QueuedJob>(&content)
         .with_context(|| format!("failed to parse {}", path.display()))
+}
+
+fn read_job_if_present(path: &Path) -> Result<Option<QueuedJob>> {
+    match read_job(path) {
+        Ok(job) => Ok(Some(job)),
+        // A worker can move or remove the path after we enumerate it.
+        Err(error)
+            if error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|err| err.kind() == ErrorKind::NotFound) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn write_json_atomic(path: &Path, job: &QueuedJob) -> Result<()> {

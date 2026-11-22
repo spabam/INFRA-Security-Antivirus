@@ -8,7 +8,7 @@ import { designRuntime } from "./design-runtime";
 
 
 // Every standalone or gateway build ships the complete verified design release,
-// including font licenses. This uses only the local snapshot, never UUUUI paths.
+// including font licenses. This uses only the local snapshot, never MUUUUI paths.
 function vantageDesign(): Plugin {
   let output = "";
   const source = path.resolve(__dirname, "src/vantage-design");

@@ -1,5 +1,6 @@
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -19,6 +20,16 @@ pub struct Claims {
     pub role: String,
     pub exp: usize,
     pub iat: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AccountSource>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AccountSource {
+    Local,
+    Pam,
+    Broker,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,18 +41,21 @@ struct StoredUser {
 }
 
 fn default_role() -> String {
-    "admin".to_string()
+    "member".to_string()
 }
 
-pub fn authenticate(config: &AppConfig, username: &str, password: &str) -> Result<String> {
+pub fn authenticate(config: &AppConfig, username: &str, password: &str) -> Result<(String, AccountSource)> {
     if authenticate_with_pam(config, username, password).is_ok() {
-        return Ok(resolve_role(config, username));
+        return Ok(match read_users(config)?.into_iter().find(|user| user.username == username) {
+            Some(user) => (user.role, AccountSource::Local),
+            None => (config.default_role.clone(), AccountSource::Pam),
+        });
     }
 
-    authenticate_with_local(config, username, password)
+    Ok((authenticate_with_local(config, username, password)?, AccountSource::Local))
 }
 
-pub fn issue_token(config: &AppConfig, username: &str, role: &str) -> Result<String> {
+pub fn issue_token(config: &AppConfig, username: &str, role: &str, source: AccountSource) -> Result<String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or(Duration::from_secs(0))
@@ -53,12 +67,13 @@ pub fn issue_token(config: &AppConfig, username: &str, role: &str) -> Result<Str
         role: role.to_string(),
         exp: expires_at,
         iat: now,
+        source: Some(source),
     };
 
     let token = encode(
         &Header::default(),
         &claims,
-        &EncodingKey::from_secret(config.jwt_secret.as_bytes()),
+        &EncodingKey::from_secret(config.jwt_secret.as_bytes())?,
     )
     .context("failed to encode jwt")?;
 
@@ -74,14 +89,14 @@ struct BrokerClaims {
     exp: usize,
 }
 
-/// Verify a UUUUI broker handoff token (HS256, short-lived) and return the
-/// authenticated username together with the UUUUI roles it carries.
+/// Verify a MUUUUI broker handoff token (HS256, short-lived) and return the
+/// authenticated username together with the MUUUUI roles it carries.
 pub fn verify_broker_token(secret: &str, token: &str) -> Result<(String, Vec<String>)> {
     let mut validation = Validation::new(Algorithm::HS256);
     validation.validate_exp = true;
     let data = decode::<BrokerClaims>(
         token,
-        &DecodingKey::from_secret(secret.as_bytes()),
+        &DecodingKey::from_secret(secret.as_bytes())?,
         &validation,
     )
     .context("invalid SSO token")?;
@@ -94,7 +109,7 @@ pub fn decode_token(config: &AppConfig, token: &str) -> Result<Claims> {
 
     let data = decode::<Claims>(
         token,
-        &DecodingKey::from_secret(config.jwt_secret.as_bytes()),
+        &DecodingKey::from_secret(config.jwt_secret.as_bytes())?,
         &validation,
     )
     .context("invalid token")?;
@@ -102,32 +117,32 @@ pub fn decode_token(config: &AppConfig, token: &str) -> Result<Claims> {
     Ok(data.claims)
 }
 
-/// True when a locally-stored account's current role no longer matches the role
-/// embedded in a presented token — an immediate demotion/revocation signal.
-fn local_role_revoked(stored_role: Option<&str>, token_role: &str) -> bool {
-    matches!(stored_role, Some(role) if role != token_role)
+fn role_is_current(source: Option<AccountSource>, stored_role: Option<&str>, token_role: &str, default_role: &str) -> bool {
+    match stored_role {
+        Some(role) => role == token_role,
+        None => match source {
+            Some(AccountSource::Broker) => true,
+            Some(AccountSource::Pam) => token_role == default_role,
+            // Tokens issued before the source claim may belong to a deleted local account.
+            Some(AccountSource::Local) | None => false,
+        },
+    }
 }
 
-/// Re-authorize a decoded native token against the CURRENT local user store so a
-/// change to a locally-managed account takes effect immediately instead of
-/// lingering until the 8 h token expires. Subjects absent from the local store
-/// (PAM/system users, or UUUUI SSO subjects) are not locally managed, so their
-/// absence is NOT a rejection — the token expiry still bounds them, and the
-/// UUUUI directory path re-checks membership on every request regardless. Only
-/// standalone (non-directory) sessions reach this check.
+/// Re-check locally assigned roles and account removal on each standalone request.
 pub fn reauthorize_native(config: &AppConfig, claims: &Claims) -> Result<()> {
     let stored_role = read_users(config)?
         .into_iter()
         .find(|candidate| candidate.username == claims.sub)
         .map(|user| user.role);
-    if local_role_revoked(stored_role.as_deref(), &claims.role) {
-        bail!("account role changed; please sign in again");
+    if !role_is_current(claims.source, stored_role.as_deref(), &claims.role, &config.default_role) {
+        bail!("invalid token: account access changed; please sign in again");
     }
     Ok(())
 }
 
 pub fn directory_enabled() -> bool {
-    std::env::var("UUUUI_DIRECTORY_URL").is_ok_and(|value| !value.is_empty())
+    std::env::var("MUUUUI_DIRECTORY_URL").is_ok_and(|value| !value.is_empty())
 }
 
 /// A fresh assertion is supplied by nginx after checking current platform
@@ -138,7 +153,7 @@ pub fn directory_claims(config: &AppConfig, token: &str) -> Result<Claims> {
 
 pub fn directory_claims_for(config: &AppConfig, token: &str, audience: &str) -> Result<Claims> {
     // Accept the current broker secret and, during a rotation overlap window, the
-    // previous one (UUUUI/shared/uuuui-identity/CONTRACT.md).
+    // previous one (MUUUUI/shared/muuuui-identity/CONTRACT.md).
     let secrets: Vec<&str> = config
         .broker_secret
         .as_deref()
@@ -162,8 +177,8 @@ fn verify_directory_identity_with_keys(secrets: &[&str], token: &str, audience: 
     Err(last_error.expect("at least one secret was tried"))
 }
 
-// Verification rules per the UUUUI identity-assertion contract
-// (UUUUI/shared/uuuui-identity/CONTRACT.md): HS256, exact audience, not expired,
+// Verification rules per the MUUUUI identity-assertion contract
+// (MUUUUI/shared/muuuui-identity/CONTRACT.md): HS256, exact audience, not expired,
 // 0 < exp-iat <= 120 s, iat not in the future. MAX_TTL bounds the damage window
 // if a key leaks, independent of whatever exp a forger chooses.
 const DIRECTORY_MAX_TTL_SECONDS: usize = 120;
@@ -185,8 +200,8 @@ fn verify_directory_identity(secret: &str, token: &str, audience: &str) -> Resul
     let mut validation = Validation::new(Algorithm::HS256);
     validation.set_audience(&[audience]);
     validation.leeway = DIRECTORY_SKEW_SECONDS as u64;
-    let identity = decode::<Identity>(token, &DecodingKey::from_secret(secret.as_bytes()), &validation)
-        .context("invalid token: UUUUI directory assertion")?.claims;
+    let identity = decode::<Identity>(token, &DecodingKey::from_secret(secret.as_bytes())?, &validation)
+        .context("invalid token: MUUUUI directory assertion")?.claims;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_secs() as usize)
@@ -195,10 +210,10 @@ fn verify_directory_identity(secret: &str, token: &str, audience: &str) -> Resul
         || identity.exp - identity.iat > DIRECTORY_MAX_TTL_SECONDS
         || identity.iat > now + DIRECTORY_SKEW_SECONDS
     {
-        bail!("invalid token: UUUUI directory assertion lifetime");
+        bail!("invalid token: MUUUUI directory assertion lifetime");
     }
     let administrator = identity.roles.iter().any(|role| role == "admin" || role == "superadmin") || identity.module_role == "admin";
-    Ok(Claims { sub: identity.native_subject.unwrap_or(identity.sub), role: if administrator { "admin" } else { "member" }.to_string(), exp: identity.exp, iat: identity.iat })
+    Ok(Claims { sub: identity.native_subject.unwrap_or(identity.sub), role: if administrator { "admin" } else { "member" }.to_string(), exp: identity.exp, iat: identity.iat, source: Some(AccountSource::Broker) })
 }
 
 fn authenticate_with_pam(config: &AppConfig, username: &str, password: &str) -> Result<()> {
@@ -230,17 +245,6 @@ fn authenticate_with_local(config: &AppConfig, username: &str, password: &str) -
     }
 
     Ok(user.role)
-}
-
-fn resolve_role(config: &AppConfig, username: &str) -> String {
-    read_users(config)
-        .ok()
-        .and_then(|users| {
-            users.into_iter()
-                .find(|candidate| candidate.username == username)
-                .map(|user| user.role)
-        })
-        .unwrap_or_else(|| config.default_role.clone())
 }
 
 fn read_users(config: &AppConfig) -> Result<Vec<StoredUser>> {
@@ -279,9 +283,20 @@ pub fn bootstrap_user_file(
     }];
 
     let content = serde_json::to_vec_pretty(&users).context("failed to serialize users")?;
-    fs::write(output, content).with_context(|| format!("failed to write {}", output.display()))?;
-
-    Ok(())
+    let temporary = output.with_file_name(format!(".bootstrap-{}", uuid::Uuid::new_v4()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temporary)
+        .context("failed to create private user file")?;
+    let result = file.write_all(&content)
+        .and_then(|_| file.sync_all())
+        .and_then(|_| fs::rename(&temporary, output));
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result.with_context(|| format!("failed to write {}", output.display()))
 }
 
 #[cfg(test)]
@@ -294,7 +309,7 @@ mod directory_tests {
         let secret = "isolated-directory-secret";
         let now = Utc::now().timestamp();
         let mut claims = json!({"sub":"person@example.test","native_subject":"legacy-av-name","aud":"av","roles":["member"],"moduleRole":"member","iat":now,"exp":now+60});
-        let token = |claims: &serde_json::Value| encode(&Header::default(), claims, &EncodingKey::from_secret(b"isolated-directory-secret")).unwrap();
+        let token = |claims: &serde_json::Value| encode(&Header::default(), claims, &EncodingKey::from_secret(b"isolated-directory-secret").unwrap()).unwrap();
         let member = verify_directory_identity(secret, &token(&claims), "av").unwrap();
         assert_eq!((member.sub.as_str(), member.role.as_str()), ("legacy-av-name", "member"));
         claims["moduleRole"] = json!("admin");
@@ -309,18 +324,18 @@ mod directory_tests {
         assert!(verify_directory_identity(secret, &token(&claims), "av").is_err());
     }
 
-    // Mirrors UUUUI/shared/uuuui-identity/vectors.json for the av verifier.
+    // Mirrors MUUUUI/shared/muuuui-identity/vectors.json for the av verifier.
     #[test]
     fn directory_assertion_conformance() {
-        let current = "uuuui-identity-conformance-key";
-        let previous = "uuuui-identity-conformance-previous-key";
-        let unknown = "uuuui-identity-conformance-unknown-key";
+        let current = "muuuui-identity-conformance-key";
+        let previous = "muuuui-identity-conformance-previous-key";
+        let unknown = "muuuui-identity-conformance-unknown-key";
         let now = Utc::now().timestamp();
         let sign = |secret: &str, claims: &serde_json::Value| {
-            encode(&Header::default(), claims, &EncodingKey::from_secret(secret.as_bytes())).unwrap()
+            encode(&Header::default(), claims, &EncodingKey::from_secret(secret.as_bytes()).unwrap()).unwrap()
         };
         let base = |iat: i64, ttl: i64| {
-            json!({"sub":"alice@uuuui.local","uid":"11111111-1111-1111-1111-111111111111",
+            json!({"sub":"alice@muuuui.local","uid":"11111111-1111-1111-1111-111111111111",
                    "kind":"app","roles":["member"],"moduleRole":"member","aud":"av","iat":iat,"exp":iat+ttl})
         };
         // valid
@@ -354,9 +369,16 @@ mod directory_tests {
     }
 
     #[test]
-    fn local_role_revoked_only_when_stored_role_differs() {
-        assert!(!local_role_revoked(None, "admin")); // not locally stored → not revoked
-        assert!(!local_role_revoked(Some("admin"), "admin")); // unchanged → ok
-        assert!(local_role_revoked(Some("member"), "admin")); // demoted in store → revoked
+    fn standalone_tokens_recheck_local_membership_and_roles() {
+        let user: StoredUser = serde_json::from_value(json!({"username":"guest","password_hash":"fixture"})).unwrap();
+        assert_eq!(user.role, "member");
+        for source in [Some(AccountSource::Local), None] {
+            assert!(role_is_current(source, Some("admin"), "admin", "member"));
+            assert!(!role_is_current(source, Some("member"), "admin", "member"));
+            assert!(!role_is_current(source, None, "admin", "member"));
+        }
+        assert!(role_is_current(Some(AccountSource::Pam), None, "member", "member"));
+        assert!(!role_is_current(Some(AccountSource::Pam), None, "admin", "member"));
+        assert!(role_is_current(Some(AccountSource::Broker), None, "admin", "member"));
     }
 }

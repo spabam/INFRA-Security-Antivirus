@@ -1,18 +1,18 @@
 /* Framework-independent component catalogue. Native React uses the same CSS. */
-.v-button, .uuuui-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: var(--v-control-height); padding: calc((var(--v-control-height) - var(--v-line-ui) - 2px) / 2) .75rem; border: 1px solid var(--v-input-border); border-radius: var(--v-radius); background: var(--v-surface); color: var(--v-text); font: 500 var(--v-text-ui)/var(--v-line-ui) var(--v-font-sans); text-decoration: none; cursor: pointer; transition: background-color var(--v-motion); }
-.v-button:hover, .uuuui-btn:hover { background: var(--v-surface-hover); }
-.v-button-primary, .uuuui-button-primary { background: var(--v-primary); border-color: var(--v-primary); color: var(--v-on-primary); }
-.v-button-primary:hover, .uuuui-button-primary:hover { background: var(--v-primary-hover); border-color: var(--v-primary-hover); }
-.v-button-danger, .uuuui-button-danger { color: var(--v-danger); border-color: var(--v-danger); }
-.v-button-danger:hover, .uuuui-button-danger:hover { background: var(--v-danger-soft); }
+.v-button, .muuuui-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: var(--v-control-height); padding: calc((var(--v-control-height) - var(--v-line-ui) - 2px) / 2) .75rem; border: 1px solid var(--v-input-border); border-radius: var(--v-radius); background: var(--v-surface); color: var(--v-text); font: 500 var(--v-text-ui)/var(--v-line-ui) var(--v-font-sans); text-decoration: none; cursor: pointer; transition: background-color var(--v-motion); }
+.v-button:hover, .muuuui-btn:hover { background: var(--v-surface-hover); }
+.v-button-primary, .muuuui-button-primary { background: var(--v-primary); border-color: var(--v-primary); color: var(--v-on-primary); }
+.v-button-primary:hover, .muuuui-button-primary:hover { background: var(--v-primary-hover); border-color: var(--v-primary-hover); }
+.v-button-danger, .muuuui-button-danger { color: var(--v-danger); border-color: var(--v-danger); }
+.v-button-danger:hover, .muuuui-button-danger:hover { background: var(--v-danger-soft); }
 .v-button-quiet { background: transparent; border-color: transparent; }
 .v-button[aria-busy="true"] { cursor: progress; }
-.v-input, .uuuui-input, .uuuui-select { min-height: var(--v-control-height); min-width: 0; max-width: 100%; padding: calc((var(--v-control-height) - var(--v-line-ui) - 2px) / 2) .75rem; color: var(--v-text); background: var(--v-surface); border: 1px solid var(--v-input-border); border-radius: var(--v-radius); font: 400 var(--v-text-ui)/var(--v-line-ui) var(--v-font-sans); }
+.v-input, .muuuui-input, .muuuui-select { min-height: var(--v-control-height); min-width: 0; max-width: 100%; padding: calc((var(--v-control-height) - var(--v-line-ui) - 2px) / 2) .75rem; color: var(--v-text); background: var(--v-surface); border: 1px solid var(--v-input-border); border-radius: var(--v-radius); font: 400 var(--v-text-ui)/var(--v-line-ui) var(--v-font-sans); }
 .v-input[aria-invalid="true"] { border-color: var(--v-danger); }
 .v-field { display: grid; align-content: start; gap: .375rem; min-width: 0; font-size: var(--v-text-ui); }
 .v-field > label { font-weight: 500; }
 .v-help, .v-caption { font-size: var(--v-text-caption); line-height: var(--v-line-caption); color: var(--v-text-muted); }
-.v-card, .uuuui-card { min-width: 0; padding: var(--v-card-padding); border: 1px solid var(--v-border); border-radius: var(--v-radius-card); background: var(--v-surface); }
+.v-card, .muuuui-card { min-width: 0; padding: var(--v-card-padding); border: 1px solid var(--v-border); border-radius: var(--v-radius-card); background: var(--v-surface); }
 .v-page-header { display: flex; align-items: center; justify-content: space-between; gap: var(--v-gap); flex-wrap: wrap; min-height: var(--v-page-header-height); padding: .5rem var(--v-gutter); background: var(--v-surface); border-bottom: 1px solid var(--v-border); }
 .v-page-header h1 { margin: 0; }
 .v-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -21,25 +21,25 @@
 .v-nav-item { display: inline-flex; align-items: center; gap: .5rem; min-height: var(--v-control-height); padding: .5rem .75rem; border-radius: var(--v-radius); color: var(--v-text); font-size: var(--v-text-ui); text-decoration: none; }
 .v-nav-item:hover { background: var(--v-surface-hover); }
 .v-nav-item[aria-current="page"], .v-nav-item[aria-selected="true"] { background: var(--v-selection); color: var(--v-selection-text); box-shadow: inset 3px 0 var(--v-primary); font-weight: 600; }
-.v-badge, .uuuui-badge { display: inline-flex; align-items: center; gap: .25rem; padding: .125rem .5rem; border: 1px solid var(--v-border); border-radius: var(--v-radius-pill); font-size: var(--v-text-caption); font-weight: 500; line-height: var(--v-line-caption); }
-.v-badge[data-tone="success"], .uuuui-badge.ok { color: var(--v-success); background: var(--v-success-soft); }
-.v-badge[data-tone="danger"], .uuuui-badge.bad { color: var(--v-danger); background: var(--v-danger-soft); }
-.v-badge[data-tone="warning"], .uuuui-badge.warn { color: var(--v-warning); background: var(--v-warning-soft); }
+.v-badge, .muuuui-badge { display: inline-flex; align-items: center; gap: .25rem; padding: .125rem .5rem; border: 1px solid var(--v-border); border-radius: var(--v-radius-pill); font-size: var(--v-text-caption); font-weight: 500; line-height: var(--v-line-caption); }
+.v-badge[data-tone="success"], .muuuui-badge.ok { color: var(--v-success); background: var(--v-success-soft); }
+.v-badge[data-tone="danger"], .muuuui-badge.bad { color: var(--v-danger); background: var(--v-danger-soft); }
+.v-badge[data-tone="warning"], .muuuui-badge.warn { color: var(--v-warning); background: var(--v-warning-soft); }
 .v-badge[data-tone="info"] { color: var(--v-info); background: var(--v-selection); }
-.v-table-scroll, .uuuui-table-scroll { max-width: 100%; overflow-x: auto; }
-.v-table, .uuuui-table { width: 100%; border-collapse: collapse; font-size: var(--v-text-ui); }
-.v-table :is(th, td), .uuuui-table :is(th, td) { height: var(--v-row-height); padding: .5rem .75rem; text-align: left; border-bottom: 1px solid var(--v-border); }
-.v-table th, .uuuui-table th { color: var(--v-text-muted); font-weight: 500; background: var(--v-surface-hover); }
+.v-table-scroll, .muuuui-table-scroll { max-width: 100%; overflow-x: auto; }
+.v-table, .muuuui-table { width: 100%; border-collapse: collapse; font-size: var(--v-text-ui); }
+.v-table :is(th, td), .muuuui-table :is(th, td) { height: var(--v-row-height); padding: .5rem .75rem; text-align: left; border-bottom: 1px solid var(--v-border); }
+.v-table th, .muuuui-table th { color: var(--v-text-muted); font-weight: 500; background: var(--v-surface-hover); }
 .v-table tbody tr:hover { background: var(--v-surface-hover); }
 .v-table [aria-selected="true"] { background: var(--v-selection); }
 .v-table caption { text-align: left; padding-bottom: .75rem; font-weight: 600; }
-.v-dialog, .uuuui-dialog { width: min(42.5rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: var(--v-card-padding); color: var(--v-text); background: var(--v-surface); border: 1px solid var(--v-border); border-radius: var(--v-radius-card); box-shadow: var(--v-shadow); }
-.v-dialog::backdrop, .uuuui-dialog::backdrop { background: var(--v-overlay); }
-.v-dialog-head, .uuuui-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-.v-dialog-head h2, .uuuui-dialog-head h2 { margin: 0; }
-.v-state, .uuuui-empty-state, .uuuui-error-state { padding: var(--v-card-padding); border: 1px solid var(--v-border); border-radius: var(--v-radius-card); background: var(--v-surface); overflow-wrap: anywhere; }
-.v-state h2, .uuuui-empty-state h2 { margin: 0 0 .5rem; }
-.v-state[data-tone="danger"], .uuuui-error-state { color: var(--v-danger); border-left: 3px solid var(--v-danger); }
+.v-dialog, .muuuui-dialog { width: min(42.5rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: var(--v-card-padding); color: var(--v-text); background: var(--v-surface); border: 1px solid var(--v-border); border-radius: var(--v-radius-card); box-shadow: var(--v-shadow); }
+.v-dialog::backdrop, .muuuui-dialog::backdrop { background: var(--v-overlay); }
+.v-dialog-head, .muuuui-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.v-dialog-head h2, .muuuui-dialog-head h2 { margin: 0; }
+.v-state, .muuuui-empty-state, .muuuui-error-state { padding: var(--v-card-padding); border: 1px solid var(--v-border); border-radius: var(--v-radius-card); background: var(--v-surface); overflow-wrap: anywhere; }
+.v-state h2, .muuuui-empty-state h2 { margin: 0 0 .5rem; }
+.v-state[data-tone="danger"], .muuuui-error-state { color: var(--v-danger); border-left: 3px solid var(--v-danger); }
 .v-state[data-tone="warning"] { color: var(--v-warning); background: var(--v-warning-soft); }
 .v-progress { width: 100%; height: .5rem; border: 0; border-radius: var(--v-radius-pill); overflow: hidden; accent-color: var(--v-primary); background: var(--v-border); }
 .v-progress::-webkit-progress-bar { background: var(--v-border); }
@@ -55,7 +55,7 @@
    mirrors VAPT's embedded statusbar: two LEFT-aligned rows (optional live
    metrics + bold identity, then datetime + Terms), muted, tabular figures.
    The inline-end padding reserves the bottom-right corner for the fixed
-   virtual-keyboard launcher (.uuuui-vk-toggle), matching VAPT so the footer
+   virtual-keyboard launcher (.muuuui-vk-toggle), matching VAPT so the footer
    never slides under it. */
 .v-footer { display: flex; flex-direction: column; align-items: stretch; gap: var(--v-space-1, .25rem); padding: var(--v-space-2) var(--v-space-4); padding-inline-end: calc(8.5rem + max(12px, env(safe-area-inset-right))); border-top: 1px solid var(--v-border); background: var(--v-surface); color: var(--v-text-muted); font: 400 .75rem/1.4 var(--v-font-sans); font-variant-numeric: tabular-nums; text-align: left; }
 .v-footer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .25rem 1rem; min-width: 0; }

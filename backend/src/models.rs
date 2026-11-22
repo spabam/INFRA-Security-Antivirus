@@ -12,7 +12,7 @@ pub struct ApiEnvelope {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ApiError {
-    // Canonical UUUUI API-contract code (UUUUI/shared/api-contract/CONTRACT.md §3):
+    // Canonical MUUUUI API-contract code (MUUUUI/shared/api-contract/CONTRACT.md §3):
     // unauthenticated | forbidden | not_found | invalid | conflict | quota |
     // unavailable | internal. Defaulted for backward-compatible deserialization.
     #[serde(default = "default_error_code")]

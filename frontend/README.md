@@ -1,6 +1,6 @@
 # INFRA-AV Frontend
 
-This directory contains the React/Vite web UI for INFRA-AV.
+This directory contains the standalone React/Vite web UI for INFRA-AV. MUUUUI's integrated page is **Security → Local scans → Antivirus** at `/av`. The integrated page uses the platform session and supports a separate **Drive storage** source for eligible administrators. Its **Documentation** button opens the [Antivirus operator manual](../docs/OPERATOR-MANUAL.md).
 
 ## Responsibilities
 

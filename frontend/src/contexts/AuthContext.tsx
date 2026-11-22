@@ -10,7 +10,7 @@ interface AuthState {
 
 interface AuthContextType {
   auth: AuthState;
-  /** True while the UUUUI single-sign-on handoff is being attempted on load. */
+  /** True while the MUUUUI single-sign-on handoff is being attempted on load. */
   bootstrapping: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
@@ -36,7 +36,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   });
 
-  // Attempt UUUUI SSO once on load if there is no existing session: ask the
+  // Attempt MUUUUI SSO once on load if there is no existing session: ask the
   // broker (same origin) for a short-lived identity token and exchange it for
   // an INFRA-AV session, so the embedded tab doesn't prompt for a second login.
   const [bootstrapping, setBootstrapping] = useState<boolean>(() => {

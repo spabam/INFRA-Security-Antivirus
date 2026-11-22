@@ -44,7 +44,7 @@ class ApiLifecycleTests(unittest.TestCase):
             "INFRA_AV_DATA_DIR": str(self.root / "data"), "INFRA_AV_USERS_FILE": str(self.root / "users.json"),
             "INFRA_AV_ALLOWED_SCAN_ROOTS": str(self.target.parent), "INFRA_AV_ALLOWED_WRITE_ROOTS": str(self.root / "data/quarantine"),
             "INFRA_AV_HOST": "127.0.0.1", "INFRA_AV_PORT": str(port), "INFRA_AV_JWT_SECRET": self.secret,
-            "INFRA_AV_CLAMSCAN_BIN": str(self.cli), "INFRA_AV_FRESHCLAM_BIN": "/bin/true", "UUUUI_DIRECTORY_URL": ""}
+            "INFRA_AV_CLAMSCAN_BIN": str(self.cli), "INFRA_AV_FRESHCLAM_BIN": "/bin/true", "MUUUUI_DIRECTORY_URL": ""}
         self.log = (self.root / "server.log").open("w+")
         self.addCleanup(self.log.close)
         self.server = subprocess.Popen([str(BINARY), "server"], env=self.env, stdout=self.log, stderr=self.log, start_new_session=True)
@@ -81,7 +81,7 @@ class ApiLifecycleTests(unittest.TestCase):
     def token(self, username="fixture-owner", role="admin"):
         enc = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=")
         header = enc({"alg": "HS256", "typ": "JWT"})
-        payload = enc({"sub": username, "role": role, "iat": int(time.time()), "exp": int(time.time()) + 300})
+        payload = enc({"sub": username, "role": role, "source": "broker", "iat": int(time.time()), "exp": int(time.time()) + 300})
         content = header + b"." + payload
         signature = base64.urlsafe_b64encode(hmac.new(self.secret.encode(), content, hashlib.sha256).digest()).rstrip(b"=")
         return (content + b"." + signature).decode()

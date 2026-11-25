@@ -1,5 +1,8 @@
 FROM docker.io/library/rust:1.94.0-trixie@sha256:f17e723020f87c1b4ac4ff6d73c9dfbb7d5cb978754c76641e47337d65f61e12 AS build
 
+# A build has no terminal for debconf: install packages without its questions
+# (and without its warnings). A build argument does not stay in the image.
+ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev libpam0g-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/backend
@@ -13,6 +16,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM docker.io/library/debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
 LABEL org.opencontainers.image.title="VANTAGE Antivirus"
+ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates clamav clamav-freshclam curl libpam0g util-linux \
     && rm -rf /var/lib/apt/lists/* \

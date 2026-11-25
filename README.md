@@ -1,6 +1,6 @@
 # INFRA-AV
 
-The product lives in `Vulnerabilities/Antivirus/` and is also called INFRA-AV.
+The product lives in `Security/Antivirus/` and is also called INFRA-AV.
 In MUUUUI, open **Security → Local scans → Antivirus**. If Antivirus is your only available local scan tool, **Local scans** opens it directly. Choose **Documentation** in its header to
 browse and search the [Antivirus Operator Manual](docs/OPERATOR-MANUAL.md).
 Use **Help** in the MUUUUI footer for shared permissions

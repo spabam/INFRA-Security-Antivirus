@@ -7,7 +7,7 @@ to preview or `--containers --status` to check the result.
 Build the MUUUUI-integrated Antivirus backend from the recorded product release.
 
 ```bash
-bash Vulnerabilities/Antivirus/installer.sh --container-image
+bash Security/Antivirus/installer.sh --container-image
 ```
 
 The build publishes the local image as `vantage/antivirus:<release>`. Its three

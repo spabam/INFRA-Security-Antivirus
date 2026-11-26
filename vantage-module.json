@@ -1,0 +1,20 @@
+{
+  "$comment": "VANTAGE module manifest: how the platform installer (installer.sh at the workspace root) lists, orders and installs the modules of this folder. Fields: docs in the root README, 'Module manifests'.",
+  "modules": [
+    {
+      "id": "antivirus",
+      "label": "INFRA-AV (antivirus engine)",
+      "group": "security",
+      "order": 30,
+      "phase": "containers",
+      "installer": "installer.sh",
+      "aliases": [
+        "av"
+      ],
+      "version": {
+        "file": "version.json",
+        "json": "version"
+      }
+    }
+  ]
+}

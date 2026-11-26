@@ -49,6 +49,27 @@ register_installer_cleanup() {
 
 
 set -euo pipefail
+# A progress bar is mandatory: each stage reports how far the installation is.
+_vp_helper="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/scripts/vantage-progress.sh"
+if [[ -f "$_vp_helper" ]]; then
+  # shellcheck source=/dev/null
+  source "$_vp_helper"
+else
+  # A copy of this installer without its folder (a test fixture) still reports
+  # to the platform installer's bar; only the lines of a run on its own are missing.
+  _VP_BASE="${VANTAGE_PROGRESS_BASE:-0}"; _VP_SPAN="${VANTAGE_PROGRESS_SPAN:-100}"
+  vantage_progress() {
+    [[ -n "${VANTAGE_PROGRESS_FILE:-}" && -w "${VANTAGE_PROGRESS_FILE:-}" ]] || return 0
+    local at
+    at="$(awk -v f="$1" -v t="$2" -v b="$_VP_BASE" -v s="$_VP_SPAN" 'BEGIN { printf "%.2f %.4f", b + s * f / 100, s * (t - f) / 100 }' 2>/dev/null)" || return 0
+    [[ -n "$at" ]] || return 0
+    export VANTAGE_PROGRESS_BASE="${at% *}" VANTAGE_PROGRESS_SPAN="${at#* }"
+    printf 'percent\t%s\t%s\t%s\n' "${VANTAGE_PROGRESS_MODULE:-}" "${at% *}" "$3" >> "$VANTAGE_PROGRESS_FILE" 2>/dev/null || true
+  }
+  vantage_step() { vantage_progress "$(( ($1 - 1) * 100 / $2 ))" "$(( $1 * 100 / $2 ))" "$3 ($1/$2)"; }
+  vantage_progress_done() { :; }
+fi
+unset _vp_helper
 
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -990,29 +1011,41 @@ main() {
     echo "Unsupported installer mode: $INSTALL_MODE" >&2
     exit 1
   fi
+  vantage_step 1 11 'sign-in helper and generated values'
   ensure_infrauth_helper
   remove_service_artifacts
   check_frontend_tree
   validate_pam_service_name
   ensure_generated_values
+  vantage_step 2 11 'system packages'
   install_packages
   verify_pam_stack
   write_freshclam_config
+  vantage_step 3 11 'Rust toolchain'
   install_rust
+  vantage_step 4 11 'building the backend'
   build_backend
+  vantage_step 5 11 'installing the backend'
   deploy_backend
+  vantage_step 6 11 'building the web interface'
   build_frontend
   if [[ "$STANDALONE_FRONT" == 1 ]]; then deploy_frontend; fi
+  vantage_step 7 11 'configuration and administrator'
   write_env_file
   bootstrap_admin_user
   write_pam_service
+  vantage_step 8 11 'services and schedules'
   write_systemd_service
   write_cron_file
   if [[ "$STANDALONE_FRONT" == 1 ]]; then write_nginx_site; fi
+  vantage_step 9 11 'virus signatures'
   warm_up_clamav
+  vantage_step 10 11 'starting the services'
   enable_services
+  vantage_step 11 11 'checking the installation'
   verify_installation
   fix_project_permissions
+  vantage_progress_done 'Antivirus installed'
   print_summary
 }
 

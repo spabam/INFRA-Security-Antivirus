@@ -2,6 +2,7 @@
 """Portable VANTAGE product versions. Canonical helper: MUUUUI/scripts/version.py.
 
 Copies travel with each product so standalone checkouts need only Python 3.
+Versions are stamped in Berlin time (Europe/Berlin) on every machine.
 Package-manager, protocol and dependency versions are independent of this registry.
 """
 from __future__ import annotations
@@ -20,11 +21,11 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 PATTERN = re.compile(r"10\.([1-9][0-9]*)\.([0-9]{12})\Z")
-# Products are edited from several computers in different timezones, often at
-# the same time over SSH/X2Go and a shared Dropbox checkout. Every machine must
-# therefore stamp versions in one product timezone, never its own local zone.
-# versioning.json may override it with "timezone": "<IANA zone>".
-DEFAULT_TIMEZONE = "Europe/Berlin"
+# Products are edited from several computers in different time zones, often at
+# the same time over SSH/X2Go and a shared Dropbox checkout. Every machine
+# therefore stamps versions in Berlin time, never its own zone: there is no
+# other zone, no override in versioning.json and no fallback.
+TIMEZONE = "Europe/Berlin"
 
 
 def timestamp(value: str) -> str:
@@ -34,26 +35,26 @@ def timestamp(value: str) -> str:
     return value
 
 
-def product_now(config: dict) -> tuple[str, str]:
-    """Current YYYYMMDDHHMM in the product timezone, independent of TZ/locale."""
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def berlin_now() -> str:
+    """Current YYYYMMDDHHMM in Berlin time, whatever the machine's TZ or locale."""
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-    zone = config.get("timezone", DEFAULT_TIMEZONE)
-    if not isinstance(zone, str) or not zone:
-        raise ValueError("versioning.json timezone must be an IANA zone name")
     try:
-        tz = ZoneInfo(zone)
+        zone = ZoneInfo(TIMEZONE)
     except (ZoneInfoNotFoundError, ValueError) as error:
-        raise ValueError(f"unknown version timezone {zone!r}; install tzdata or fix versioning.json") from error
-    return dt.datetime.now(dt.timezone.utc).astimezone(tz).strftime("%Y%m%d%H%M"), zone
-
-
-def next_minute(value: str) -> str:
-    return (dt.datetime.strptime(value, "%Y%m%d%H%M") + dt.timedelta(minutes=1)).strftime("%Y%m%d%H%M")
+        raise ValueError(f"no time zone data for {TIMEZONE}; install tzdata") from error
+    return utc_now().astimezone(zone).strftime("%Y%m%d%H%M")
 
 
 def load(root: Path) -> tuple[dict, dict[str, str]]:
     config = json.loads((root / "versioning.json").read_text())
+    if config.get("timezone", TIMEZONE) != TIMEZONE:
+        raise ValueError(f"versioning.json cannot choose the time zone {config['timezone']!r}: "
+                         f"every product stamps {TIMEZONE} time")
     components = config["components"]
     if (not components or len(set(components)) != len(components)
             or config["headline"] not in components
@@ -171,24 +172,23 @@ def main(argv: list[str] | None = None) -> int:
             if unknown:
                 raise ValueError("unknown component(s): " + ", ".join(sorted(unknown)))
             if args.command == "bump":
-                latest = max(versions[name].rsplit(".", 1)[1] for name in selected)
                 if args.at:
                     now = args.at
-                    if now < latest:
+                    if now < max(versions[name].rsplit(".", 1)[1] for name in selected):
                         raise ValueError("a version timestamp cannot move backwards")
                 else:
-                    now, zone = product_now(config)
-                    if now < latest:
-                        # A recorded stamp ahead of the product clock comes from a
-                        # machine with a wrong clock/timezone, or the daylight-saving
-                        # fall-back hour. Stay strictly monotonic instead of failing.
-                        stamp = next_minute(latest)
-                        print(f"version.sh: recorded timestamp {latest} is ahead of the current {zone} time {now}; "
-                              f"using {stamp} so versions never move backwards", file=sys.stderr)
-                        now = stamp
+                    now = berlin_now()
                 for name in selected:
                     major, release, previous = versions[name].split(".")
-                    versions[name] = f"{major}.{int(release) + (now[:8] != previous[:8])}.{now}"
+                    # A new Berlin day moves the release. So does a recorded stamp
+                    # later than Berlin time now (taken from another clock, or in the
+                    # hour repeated when summer time ends): the timestamp stays
+                    # Berlin time and the version still moves forward.
+                    ahead = now < previous
+                    if ahead:
+                        print(f"version.sh: {name} {versions[name]} is stamped later than Berlin time {now}; "
+                              "its release moves so the version still goes forward", file=sys.stderr)
+                    versions[name] = f"{major}.{int(release) + (now[:8] != previous[:8] or ahead)}.{now}"
             generated = outputs(ROOT, config, versions)
             if args.command == "bump":
                 write(ROOT, ROOT / "VERSION", registry(config, versions))

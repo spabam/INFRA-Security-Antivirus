@@ -7,11 +7,14 @@ and the product headline. This follows VAPT's `10.<release>.<YYYYMMDDHHMM>` rule
 - The release counter increases once on each day that component changes.
 - The timestamp records its latest change to minute precision. A later
   same-day change keeps the counter.
-  All machines use one product timezone (default `Europe/Berlin`, override with
-  `"timezone"` in `versioning.json`), not their local zone: products are edited
-  concurrently from computers in different timezones (SSH/X2Go, shared Dropbox).
-  A recorded timestamp ahead of that clock (a machine with a wrong clock, or the
-  daylight-saving fall-back hour) is advanced by one minute instead of failing.
+  Days and times are always Berlin time (`Europe/Berlin`) on every machine,
+  never the machine's own zone: products are edited concurrently from computers
+  in different time zones (SSH/X2Go, shared Dropbox). There is no other zone and
+  no fallback: `versioning.json` cannot choose one, and without the Berlin zone
+  data (`tzdata`) a bump stops instead of stamping a wrong time. A recorded
+  timestamp later than Berlin time now (another machine's clock, or the hour
+  repeated when summer time ends) keeps the new Berlin timestamp and moves the
+  release by one, so the version still moves forward.
 - Unchanged components keep their versions. The product headline always moves
   when `bump` runs. These new registries start at release 1 on adoption;
   existing source history and VAPT's historical counters are retained.

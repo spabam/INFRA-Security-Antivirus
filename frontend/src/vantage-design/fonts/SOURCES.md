@@ -11,3 +11,5 @@ License: JetBrainsMono-OFL.txt (SIL Open Font License 1.1).
 These files are local application assets. Installation and browsing do not
 contact a font CDN. The release manifest records each file's SHA-256 digest.
 System fonts provide script coverage and a fallback when web fonts are blocked.
+
+Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com

@@ -1,3 +1,4 @@
+// Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com
 /* Classic script, also safe to import from client bundles or SSR. No network. */
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || window.VantageDesign) return;

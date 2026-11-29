@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com
 """Validate a portable VANTAGE design snapshot without any sibling checkout."""
 from __future__ import annotations
 import argparse

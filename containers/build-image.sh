@@ -6,7 +6,7 @@ if (( $# > 1 )); then
   printf 'Usage: %s [image-repository]\n' "$0" >&2
   exit 2
 fi
-repository="${1:-vantage/antivirus}"
+repository="${1:-antivirus}"
 bash "$root/scripts/version.sh" check
 release="$(bash "$root/scripts/version.sh" value)"
 exec docker build --file "$root/containers/Dockerfile" \

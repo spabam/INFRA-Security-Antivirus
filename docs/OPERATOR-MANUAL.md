@@ -93,3 +93,5 @@ The gateway provides AI Check with a short-lived assertion for the internal `sca
 | **Update signatures** fails with a permission error | Check the Antivirus admin role. For an engine error, review the updater output and scheduled update status. |
 
 When requesting support, include the scan request ID, time, displayed state, and error message. Share paths, report content, and detection details only through the approved support channel.
+
+Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com

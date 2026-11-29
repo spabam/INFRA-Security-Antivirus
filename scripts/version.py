@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com
 """Portable VANTAGE product versions. Canonical helper: MUUUUI/scripts/version.py.
 
 Copies travel with each product so standalone checkouts need only Python 3.
@@ -99,7 +100,7 @@ def outputs(root: Path, config: dict, versions: dict[str, str]) -> dict[Path, st
                        f"const release = {encoded.rstrip()};\n"
                        "export const { version, components } = release;\nexport default release;\n")
         elif kind == "go":
-            content = ("// Copyright (c) 2026 Andrea Bodei — www.andeeabodei.com\n"
+            content = ("// Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com\n"
                        "// Generated from VERSION by scripts/version.sh sync.\n"
                        "package version\n\n// Value may be overridden by an explicit release build.\n"
                        f"var Value = {json.dumps(value)}\n")

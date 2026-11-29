@@ -10,7 +10,7 @@ Build the MUUUUI-integrated Antivirus backend from the recorded product release.
 bash Security/Antivirus/installer.sh --container-image
 ```
 
-The build publishes the local image as `vantage/antivirus:<release>`. Its three
+The build publishes the local image as `antivirus:<release>`. Its three
 roles run from the same image. The MUUUUI Antivirus page and the existing
 `/av-app` embed continue to use the installed gateway.
 

@@ -86,6 +86,9 @@ INSTALL_MODE="${1:-install}"
 
 ENV_DIR="/etc/infra-av"
 ENV_FILE="$ENV_DIR/backend.env"
+# Present once the device-scan default (1 before 2026-12-01, now 0) has been
+# migrated: a stored 1 is from then on an administrator's choice and is kept.
+device_scans_marker() { printf '%s' "$ENV_DIR/.device-scans-default-0"; }
 USERS_FILE="$ENV_DIR/users.json"
 DATA_DIR="/var/lib/infra-av"
 LOG_DIR="/var/log/infra-av"
@@ -387,6 +390,12 @@ ensure_generated_values() {
   DEFAULT_ROLE="${DEFAULT_ROLE:-member}"
   if [[ -z "$ALLOW_DEVICE_SCANS" && -f "$ENV_FILE" ]]; then
     ALLOW_DEVICE_SCANS="$(sed -n 's/^INFRA_AV_ALLOW_DEVICE_SCANS=//p' "$ENV_FILE" | head -n 1)"
+    # The old installer wrote 1 by default. Migrate that once; afterwards a 1
+    # in the file was set by an administrator and stays.
+    if [[ "$ALLOW_DEVICE_SCANS" == 1 && ! -e "$(device_scans_marker)" ]]; then
+      ALLOW_DEVICE_SCANS=0
+      echo "Device scans: INFRA_AV_ALLOW_DEVICE_SCANS changed from 1 (the previous installer default) to 0 in $ENV_FILE. To scan block devices (administrators only), set it to 1 again or run the installer with INFRA_AV_ALLOW_DEVICE_SCANS=1; that choice is kept." >&2
+    fi
   fi
   ALLOW_DEVICE_SCANS="${ALLOW_DEVICE_SCANS:-0}"
   if [[ -z "$JWT_SECRET" ]]; then
@@ -495,6 +504,9 @@ INFRA_AV_ALLOWED_DATABASE_ROOTS=/var/lib/clamav,/usr/local/share/clamav
 INFRA_AV_ALLOW_DEVICE_SCANS=$ALLOW_DEVICE_SCANS
 INFRA_AV_CORS_ORIGINS=$cors_origins
 EOF
+  if [[ ! -e "$(device_scans_marker)" ]]; then
+    write_private_file "$(device_scans_marker)" <<<"device scan default migrated $(date -u +%Y-%m-%dT%H:%M:%SZ); INFRA_AV_ALLOW_DEVICE_SCANS=$ALLOW_DEVICE_SCANS"
+  fi
 }
 
 bootstrap_admin_user() {

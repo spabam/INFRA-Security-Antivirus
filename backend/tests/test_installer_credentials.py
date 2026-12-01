@@ -62,6 +62,24 @@ class InstallerCredentials(unittest.TestCase):
         self.shell("ALLOW_DEVICE_SCANS=0\nensure_generated_values\nwrite_env_file")
         self.assertIn("INFRA_AV_ALLOW_DEVICE_SCANS=0\n", config.read_text())
 
+    def test_the_old_device_scan_default_is_migrated_once(self):
+        config = self.root / "config/backend.env"
+        marker = self.root / "config/.device-scans-default-0"
+        # An install by the previous installer: 1 by default, no marker.
+        self.shell("ALLOW_DEVICE_SCANS=1\nensure_generated_values\nwrite_env_file")
+        marker.unlink()
+        result = self.shell("ensure_generated_values\nwrite_env_file")
+        self.assertIn("INFRA_AV_ALLOW_DEVICE_SCANS=0\n", config.read_text())
+        self.assertIn("changed from 1 (the previous installer default) to 0", result.stderr)
+        self.assertTrue(marker.is_file())
+        self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+        # An administrator re-enables device scans: kept from now on.
+        config.write_text(config.read_text().replace("ALLOW_DEVICE_SCANS=0", "ALLOW_DEVICE_SCANS=1"))
+        for _ in range(2):
+            result = self.shell("ensure_generated_values\nwrite_env_file")
+            self.assertIn("INFRA_AV_ALLOW_DEVICE_SCANS=1\n", config.read_text())
+            self.assertNotIn("changed from 1", result.stderr)
+
     def test_build_uses_a_supported_rust_toolchain(self):
         result = self.shell('''
 mkdir -p toolchain/bin

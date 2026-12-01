@@ -52,6 +52,16 @@ class InstallerCredentials(unittest.TestCase):
         self.assertIn("INFRA_AV_DEFAULT_ROLE=member\n", config.read_text())
         self.assertIn("INFRA_AV_JWT_SECRET=fixture-replacement\n", config.read_text())
 
+    def test_device_scans_are_off_on_fresh_installs_and_kept_on_upgrade(self):
+        config = self.root / "config/backend.env"
+        self.shell("ensure_generated_values\nwrite_env_file")
+        self.assertIn("INFRA_AV_ALLOW_DEVICE_SCANS=0\n", config.read_text())
+        config.write_text(config.read_text().replace("ALLOW_DEVICE_SCANS=0", "ALLOW_DEVICE_SCANS=1"))
+        self.shell("ensure_generated_values\nwrite_env_file")
+        self.assertIn("INFRA_AV_ALLOW_DEVICE_SCANS=1\n", config.read_text())
+        self.shell("ALLOW_DEVICE_SCANS=0\nensure_generated_values\nwrite_env_file")
+        self.assertIn("INFRA_AV_ALLOW_DEVICE_SCANS=0\n", config.read_text())
+
     def test_build_uses_a_supported_rust_toolchain(self):
         result = self.shell('''
 mkdir -p toolchain/bin
@@ -148,6 +158,7 @@ bootstrap_admin_user
         result = self.shell('''
 ADMIN_PASSWORD="$(cat fixture)"
 ADMIN_USER='-user"fixture'
+ALLOW_DEVICE_SCANS=1
 curl() {
   [[ "$1" == --disable && "$2" == --noproxy && "$3" == '*' ]] || return 1
   printf '%s\\n' "$@" >>curl-args

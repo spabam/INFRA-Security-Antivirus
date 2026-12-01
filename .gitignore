@@ -15,6 +15,15 @@ build/
 !.env.example
 *.pem
 *.key
+*.p12
+*.pfx
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
 
 # Logs and operating-system files
 *.log

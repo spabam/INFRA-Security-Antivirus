@@ -114,24 +114,22 @@ fn process_next(config: &AppConfig) -> Result<bool> {
     queue::write_processing_job(&processing_path, &job)?;
     drop(control);
 
-    let output = if config.split_worker {
-        controlled_output(child, &processing_path)
-    } else {
-        child.wait_with_output().map_err(Into::into)
-    }
-    .with_context(|| format!("failed to wait for {}", command.program))?;
+    // This worker owns the child, so it alone signals pause, resume and stop
+    // (requested through the job file): the PID cannot be reused meanwhile.
+    let output = controlled_output(child, &processing_path)
+        .with_context(|| format!("failed to wait for {}", command.program))?;
     let finished_at = Utc::now();
 
     let mut combined = Vec::new();
     combined.extend(
         String::from_utf8_lossy(&output.stdout)
             .lines()
-            .map(str::to_string),
+            .map(|line| command.display_line(line)),
     );
     combined.extend(
         String::from_utf8_lossy(&output.stderr)
             .lines()
-            .map(str::to_string),
+            .map(|line| command.display_line(line)),
     );
 
     if let Some(parent) = command.log_path.parent() {
@@ -356,6 +354,7 @@ mod tests {
                 path.to_str().unwrap(),
                 ScanType::File,
                 &ClamAvOptions::default(),
+                None,
             )
         };
         assert!(validate(&stored).is_ok());
@@ -391,6 +390,7 @@ mod tests {
                 scan_type: ScanType::File,
                 options: ClamAvOptions::default(),
             },
+            None,
         )
         .expect("job should be queued");
 
@@ -445,6 +445,7 @@ mod tests {
                 scan_type: ScanType::File,
                 options,
             },
+            None,
         )
         .unwrap()
         .request_id
@@ -502,7 +503,8 @@ mod tests {
                     scan_type: ScanType::Directory,
                     options: ClamAvOptions::default(),
                 },
-            ).unwrap();
+            None,
+        ).unwrap();
             let (mut job, processing) = crate::queue::take_next_pending(&config).unwrap().unwrap();
             assert_eq!(job.request_id, submitted.request_id);
             job.status = JobStatus::Done;
@@ -678,6 +680,158 @@ mod tests {
                 fs::remove_file(config.failed_dir.join(job.filename)).unwrap();
             }
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn members_scan_read_only_and_only_inside_their_home() {
+        let (root, mut config, _) = fixture("member-scope");
+        let home = root.join("targets/alice");
+        let other = root.join("targets/bob");
+        fs::create_dir_all(&home).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(home.join("a.txt"), "alice").unwrap();
+        fs::write(other.join("b.txt"), "bob").unwrap();
+        config.allow_device_scans = true;
+        let home = fs::canonicalize(&home).unwrap();
+        let build = |target: &std::path::Path, scan_type, options: ClamAvOptions, scope: Option<&std::path::Path>| {
+            crate::clamav::build_command(&config, "fixture", "alice", target.to_str().unwrap(), scan_type, &options, scope)
+        };
+        assert!(build(&home, ScanType::Directory, ClamAvOptions::default(), Some(&home)).is_ok());
+        assert!(build(&home.join("a.txt"), ScanType::File, ClamAvOptions::default(), Some(&home)).is_ok());
+        let denied = |result: anyhow::Result<crate::clamav::CommandSpec>| {
+            let error = result.unwrap_err().to_string();
+            assert!(error.contains("permission"), "{error}");
+        };
+        denied(build(&other, ScanType::Directory, ClamAvOptions::default(), Some(&home)));
+        denied(build(&root.join("targets"), ScanType::Directory, ClamAvOptions::default(), Some(&home)));
+        let mut remove = ClamAvOptions::default();
+        remove.remove = true;
+        denied(build(&home, ScanType::Directory, remove.clone(), Some(&home)));
+        let mut quarantine = ClamAvOptions::default();
+        quarantine.move_path = config.quarantine_dir.display().to_string();
+        denied(build(&home, ScanType::Directory, quarantine, Some(&home)));
+        let mut copy = ClamAvOptions::default();
+        copy.copy = config.quarantine_dir.display().to_string();
+        denied(build(&home, ScanType::Directory, copy, Some(&home)));
+        // Device scans are an administrator action even where enabled.
+        if std::path::Path::new("/dev/loop0").exists() {
+            denied(build(std::path::Path::new("/dev/loop0"), ScanType::Device, ClamAvOptions::default(), Some(&home)));
+        }
+        // Administrators keep remove and every allowed root.
+        assert!(build(&other, ScanType::Directory, remove, None).is_ok());
+        // A queued member job keeps its scope: the worker re-checks it.
+        let id = crate::queue::submit_job(
+            &config,
+            "alice",
+            ScanActionRequest {
+                timestamp: chrono::Utc::now().to_rfc3339(),
+                user: "alice".into(),
+                action_type: "av".into(),
+                target: home.display().to_string(),
+                scan_type: ScanType::Directory,
+                options: ClamAvOptions::default(),
+            },
+            Some(&home),
+        )
+        .unwrap()
+        .request_id;
+        let mut job = crate::queue::load_job(&config, &id).unwrap().unwrap();
+        assert_eq!(job.scope.as_deref(), Some(home.to_str().unwrap()));
+        job.target = other.display().to_string();
+        assert!(crate::queue::rebuild_command(&config, &job).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_scanner_runs_in_the_pinned_target_even_if_it_is_swapped_for_a_symlink() {
+        use std::os::unix::fs::symlink;
+
+        let (root, mut config, _) = fixture("pinned-target");
+        let target = root.join("targets/project");
+        let outside = root.join("outside");
+        fs::create_dir_all(&target).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(target.join("inside.txt"), "inside").unwrap();
+        fs::write(outside.join("outside.txt"), "outside").unwrap();
+        let scanner = root.join("fake-scanner");
+        fs::write(&scanner, "#!/bin/sh\nfor last; do :; done\nprintf '%s\\n' \"$last\"\nls \"$last\"\n").unwrap();
+        fs::set_permissions(&scanner, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        config.clamscan_bin = scanner.display().to_string();
+        let target = fs::canonicalize(&target).unwrap();
+        let command = crate::clamav::build_command(
+            &config, "fixture", "tester", target.to_str().unwrap(), ScanType::Directory, &ClamAvOptions::default(), None,
+        )
+        .unwrap();
+        assert!(command.preview.ends_with(&target.display().to_string()));
+        // Swap the validated folder for a symlink out of the roots.
+        let moved = target.with_file_name("project-moved");
+        fs::rename(&target, &moved).unwrap();
+        symlink(&outside, &target).unwrap();
+        let output = command.command().output().unwrap();
+        let text = String::from_utf8_lossy(&output.stdout);
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines, [".", "inside.txt"], "{text}");
+        assert_eq!(
+            command.display_line("./sub/x.txt: Eicar FOUND"),
+            format!("{}/sub/x.txt: Eicar FOUND", target.display())
+        );
+        let file = moved.join("inside.txt");
+        let file_command = crate::clamav::build_command(
+            &config, "fixture", "tester", file.to_str().unwrap(), ScanType::File, &ClamAvOptions::default(), None,
+        )
+        .unwrap();
+        assert!(file_command.args.iter().any(|arg| arg == "--follow-file-symlinks=0"));
+        assert_eq!(
+            file_command.display_line("./inside.txt: OK"),
+            format!("{}: OK", file.display())
+        );
+        assert_eq!(file_command.display_line("./other.txt: OK"), "./other.txt: OK");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn the_native_worker_applies_pause_and_stop_requested_through_the_job_file() {
+        let (root, mut config, target) = fixture("native-control");
+        let ticks = root.join("ticks");
+        let scanner = root.join("fake-scanner");
+        fs::write(
+            &scanner,
+            format!("#!/bin/sh\ni=0\nwhile [ $i -lt 600 ]; do echo $i > '{}'; i=$((i+1)); sleep 0.05; done\n", ticks.display()),
+        )
+        .unwrap();
+        fs::set_permissions(&scanner, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        config.clamscan_bin = scanner.display().to_string();
+        assert!(!config.split_worker);
+        let id = submit_fixture(&config, &target, ClamAvOptions::default());
+        let worker = {
+            let config = config.clone();
+            std::thread::spawn(move || run(config, true, Duration::ZERO))
+        };
+        let path = config.processing_dir.join(format!("{id}.av.json"));
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !(ticks.exists()
+            && crate::queue::read_job(&path).ok().and_then(|job| job.execution).is_some_and(|e| e.child_pid.is_some()))
+        {
+            assert!(std::time::Instant::now() < deadline, "scan did not start");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // What the API does: flip the request in the job file, never signal.
+        let request = |change: &dyn Fn(&mut crate::models::JobExecution)| {
+            let _lock = crate::queue::lock(&config, ".control.lock").unwrap();
+            let mut job = crate::queue::read_job(&path).unwrap();
+            change(job.execution.as_mut().unwrap());
+            crate::queue::write_job(&path, &job).unwrap();
+        };
+        request(&|execution| execution.paused = true);
+        std::thread::sleep(Duration::from_millis(500));
+        let paused_at = fs::read_to_string(&ticks).unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(fs::read_to_string(&ticks).unwrap(), paused_at, "the worker paused the scanner");
+        request(&|execution| execution.cancel_requested = true);
+        worker.join().unwrap().unwrap();
+        let job = crate::queue::load_job(&config, &id).unwrap().unwrap();
+        assert_eq!(job.status, JobStatus::Cancelled);
         fs::remove_dir_all(root).unwrap();
     }
 }

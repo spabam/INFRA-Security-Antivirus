@@ -128,7 +128,8 @@ The frontend still submits the raw scan request shape, but the backend stores an
 
 - Absolute paths only
 - File and directory scans must stay under configured scan roots
-- Device scans follow `INFRA_AV_ALLOW_DEVICE_SCANS`; the installer enables them by default
+- Device scans follow `INFRA_AV_ALLOW_DEVICE_SCANS` (off on fresh installs; an upgrade keeps the configured value) and need the admin role
+- Non-admin accounts scan read-only (no `remove`, `move` or `copy`) and only inside their own home folder, which is also all they can browse
 - `remove`, `move`, and `copy` are mutually exclusive
 - `log` from the browser is ignored; the backend writes its own log path
 - `database`, `move`, `copy`, and `tempdir` use configured server roots.
@@ -215,7 +216,7 @@ sudo ./installer.sh uninstall
 - `INFRA_AV_ADMIN_USER`: initial admin username
 - `INFRA_AV_ADMIN_PASSWORD`: initial admin password
 - `INFRA_AV_ALLOWED_SCAN_ROOTS`: comma-separated scan roots, default `/home,/srv,/tmp`
-- `INFRA_AV_ALLOW_DEVICE_SCANS`: `1` to enable block-device scans, default `1`
+- `INFRA_AV_ALLOW_DEVICE_SCANS`: `1` to enable block-device scans (administrators only), default `0`; an upgrade keeps the stored value
 - `INFRA_AV_ENABLE_FRESHCLAM_CRON`: `1` to install cron-based freshclam updates, default `1`
 
 ## Cron Specification

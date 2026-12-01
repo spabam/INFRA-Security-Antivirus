@@ -109,7 +109,9 @@ JWT_SECRET="${INFRA_AV_JWT_SECRET:-}"
 ADMIN_USER="${INFRA_AV_ADMIN_USER:-}"
 ADMIN_PASSWORD="${INFRA_AV_ADMIN_PASSWORD:-}"
 ALLOWED_SCAN_ROOTS="${INFRA_AV_ALLOWED_SCAN_ROOTS:-/home,/srv,/tmp}"
-ALLOW_DEVICE_SCANS="${INFRA_AV_ALLOW_DEVICE_SCANS:-1}"
+# Off on fresh installs; an upgrade keeps the value already configured in the
+# environment file. Device scans are an administrator action either way.
+ALLOW_DEVICE_SCANS="${INFRA_AV_ALLOW_DEVICE_SCANS:-}"
 ENABLE_FRESHCLAM_CRON="${INFRA_AV_ENABLE_FRESHCLAM_CRON:-1}"
 SOURCE_OWNER="$(stat -c '%U:%G' "$PROJECT_ROOT")"
 RUST_ENV_FILE="/root/.cargo/env"
@@ -383,6 +385,10 @@ ensure_generated_values() {
     fi
   fi
   DEFAULT_ROLE="${DEFAULT_ROLE:-member}"
+  if [[ -z "$ALLOW_DEVICE_SCANS" && -f "$ENV_FILE" ]]; then
+    ALLOW_DEVICE_SCANS="$(sed -n 's/^INFRA_AV_ALLOW_DEVICE_SCANS=//p' "$ENV_FILE" | head -n 1)"
+  fi
+  ALLOW_DEVICE_SCANS="${ALLOW_DEVICE_SCANS:-0}"
   if [[ -z "$JWT_SECRET" ]]; then
     JWT_SECRET="$(openssl rand -hex 32)"
   fi

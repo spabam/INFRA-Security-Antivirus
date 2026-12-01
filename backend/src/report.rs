@@ -581,6 +581,7 @@ mod tests {
             filename: "req-1.av.json".to_string(),
             command_preview: "clamscan /tmp/test-<file>.txt".to_string(),
             server_metadata: Default::default(),
+            scope: None,
             execution: None,
             result: Some(JobResult {
                 started_at: Some(Utc::now()),

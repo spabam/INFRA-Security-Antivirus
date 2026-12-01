@@ -117,6 +117,9 @@ class ApiLifecycleTests(unittest.TestCase):
         self.api("scan.status", {"requestId": request_id}, username="different-owner", role="member", ok=False)
         paused = self.api("scan.pause", {"requestId": request_id})
         self.assertEqual(paused["status"], "paused")
+        # The worker that owns the scanner applies the request at its next
+        # poll (the API never signals a PID itself), as in the split profile.
+        time.sleep(.3)
         tick = self.ticks.read_text()
         time.sleep(.2)
         self.assertEqual(self.ticks.read_text(), tick, "paused worker kept executing")

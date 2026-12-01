@@ -9,15 +9,31 @@ use crate::models::{
     ScanBrowseEntry, ScanBrowseEntryKind, ScanBrowseRequest, ScanBrowseResponse, ScanType,
 };
 
-pub fn browse_targets(config: &AppConfig, request: ScanBrowseRequest) -> Result<ScanBrowseResponse> {
+/// `scope` is the caller's home folder for a non-admin account (`None` for
+/// administrators): such callers browse only inside it and see no devices.
+pub fn browse_targets(
+    config: &AppConfig,
+    request: ScanBrowseRequest,
+    scope: Option<&Path>,
+) -> Result<ScanBrowseResponse> {
     match request.scan_type {
+        ScanType::Device if scope.is_some() => {
+            bail!("you do not have permission to scan devices: an administrator runs device scans")
+        }
         ScanType::Device => browse_devices(config),
-        ScanType::File | ScanType::Directory => browse_filesystem(config, request),
+        ScanType::File | ScanType::Directory => browse_filesystem(config, request, scope),
     }
 }
 
-fn browse_filesystem(config: &AppConfig, request: ScanBrowseRequest) -> Result<ScanBrowseResponse> {
-    let roots = existing_roots(&config.allowed_scan_roots);
+fn browse_filesystem(
+    config: &AppConfig,
+    request: ScanBrowseRequest,
+    scope: Option<&Path>,
+) -> Result<ScanBrowseResponse> {
+    let roots = match scope {
+        Some(home) => vec![home.to_path_buf()],
+        None => existing_roots(&config.allowed_scan_roots),
+    };
     if roots.is_empty() {
         bail!("no allowed scan roots are available on this system");
     }
@@ -280,6 +296,7 @@ mod tests {
                 scan_type: ScanType::Directory,
                 path: None,
             },
+            None,
         )
         .expect("browse should succeed");
 
@@ -299,5 +316,43 @@ mod tests {
                 && entry.path == visible_file.display().to_string()
                 && !entry.selectable
         }));
+    }
+
+    #[test]
+    fn members_browse_only_their_home_and_never_devices() {
+        let root = std::env::temp_dir().join(format!("infra-av-browser-member-{}", Uuid::new_v4()));
+        let home = root.join("allowed/alice");
+        let other = root.join("allowed/bob");
+        fs::create_dir_all(home.join("docs")).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("private.txt"), "not for alice").unwrap();
+        let home = fs::canonicalize(&home).unwrap();
+        let config = test_config(&root);
+        let browse = |scan_type, path: Option<&std::path::Path>| {
+            browse_targets(
+                &config,
+                ScanBrowseRequest { scan_type, path: path.map(|p| p.display().to_string()) },
+                Some(&home),
+            )
+        };
+        let listing = browse(ScanType::Directory, None).unwrap();
+        assert_eq!(listing.current_path.as_deref(), Some(home.to_string_lossy().as_ref()));
+        assert_eq!(listing.roots, vec![home.display().to_string()]);
+        assert!(listing.parent_path.is_none());
+        for outside in [other.clone(), root.join("allowed")] {
+            let error = browse(ScanType::Directory, Some(&outside)).unwrap_err();
+            assert!(error.to_string().contains("outside the allowed scan roots"), "{error}");
+        }
+        let error = browse(ScanType::Device, None).unwrap_err();
+        assert!(error.to_string().contains("permission"), "{error}");
+        // Administrators keep every allowed root.
+        let admin = browse_targets(
+            &config,
+            ScanBrowseRequest { scan_type: ScanType::Directory, path: Some(other.display().to_string()) },
+            None,
+        )
+        .unwrap();
+        assert!(admin.entries.iter().any(|entry| entry.name == "private.txt"));
+        fs::remove_dir_all(root).unwrap();
     }
 }

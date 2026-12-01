@@ -18,6 +18,7 @@ pub fn submit_job(
     config: &AppConfig,
     username: &str,
     request: ScanActionRequest,
+    scope: Option<&Path>,
 ) -> Result<ScanSubmitResponse> {
     if request.action_type != "av" {
         bail!("unsupported action type {}", request.action_type);
@@ -33,6 +34,7 @@ pub fn submit_job(
         &request.target,
         request.scan_type,
         &request.options,
+        scope,
     )?;
 
     let now = Utc::now();
@@ -53,6 +55,7 @@ pub fn submit_job(
         filename: filename.clone(),
         command_preview: command.preview.clone(),
         server_metadata: metadata,
+        scope: scope.map(|home| home.display().to_string()),
         execution: None,
         result: None,
     };
@@ -288,6 +291,7 @@ pub fn rebuild_command(config: &AppConfig, job: &QueuedJob) -> Result<CommandSpe
         &job.target,
         job.scan_type,
         &job.options,
+        job.scope.as_deref().map(Path::new),
     )
 }
 

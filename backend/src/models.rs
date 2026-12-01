@@ -380,6 +380,10 @@ pub struct QueuedJob {
     pub filename: String,
     pub command_preview: String,
     pub server_metadata: BTreeMap<String, String>,
+    /// For a non-admin submitter: the home folder the scan must stay inside
+    /// (re-checked when the worker starts it). `None` for administrators.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub execution: Option<JobExecution>,
     #[serde(skip_serializing_if = "Option::is_none")]

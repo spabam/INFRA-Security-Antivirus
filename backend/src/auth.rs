@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -299,6 +299,72 @@ pub fn bootstrap_user_file(
     result.with_context(|| format!("failed to write {}", output.display()))
 }
 
+/// The folder a caller may scan and browse: `None` (no restriction) for an
+/// administrator, otherwise the account's own home folder.
+pub fn scan_scope(config: &AppConfig, claims: &Claims) -> Result<Option<PathBuf>> {
+    if claims.role == "admin" {
+        return Ok(None);
+    }
+    member_home_with(config, &claims.sub, passwd_home).map(Some)
+}
+
+/// An account's home folder: from the password database (and owned by that
+/// account), or `/home/<name>` where the database does not list it (the
+/// container image). It must be a real folder inside the allowed scan roots.
+pub(crate) fn member_home_with(
+    config: &AppConfig,
+    username: &str,
+    lookup: impl Fn(&str) -> Option<(PathBuf, u32)>,
+) -> Result<PathBuf> {
+    if username.is_empty() || Path::new(username).file_name() != Some(std::ffi::OsStr::new(username)) {
+        bail!("you do not have permission to scan: no home folder is known for this account");
+    }
+    let (home, owner) = match lookup(username) {
+        Some((home, uid)) => (home, Some(uid)),
+        None => (Path::new("/home").join(username), None),
+    };
+    let unavailable = || anyhow!("you do not have permission to scan: no home folder is available for {username}");
+    let resolved = fs::canonicalize(&home).map_err(|_| unavailable())?;
+    let metadata = fs::metadata(&resolved).map_err(|_| unavailable())?;
+    if !metadata.is_dir() || resolved.parent().is_none() {
+        return Err(unavailable());
+    }
+    if owner.is_some_and(|uid| std::os::unix::fs::MetadataExt::uid(&metadata) != uid) {
+        bail!("you do not have permission to scan: the home folder of {username} is not owned by that account");
+    }
+    let inside_roots = config
+        .allowed_scan_roots
+        .iter()
+        .filter_map(|root| fs::canonicalize(root).ok())
+        .any(|root| resolved.starts_with(root));
+    if !inside_roots {
+        bail!(
+            "you do not have permission to scan: the home folder {} is outside the allowed scan roots",
+            resolved.display()
+        );
+    }
+    Ok(resolved)
+}
+
+fn passwd_home(username: &str) -> Option<(PathBuf, u32)> {
+    use std::ffi::{CStr, CString, OsStr};
+    use std::os::unix::ffi::OsStrExt;
+    let name = CString::new(username).ok()?;
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+    // SAFETY: getpwnam_r fills `entry` with pointers into `buffer`, which
+    // outlives every use below.
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut result = std::ptr::null_mut();
+    let rc = unsafe {
+        libc::getpwnam_r(name.as_ptr(), &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut result)
+    };
+    if rc != 0 || result.is_null() || entry.pw_dir.is_null() {
+        return None;
+    }
+    let directory = unsafe { CStr::from_ptr(entry.pw_dir) };
+    Some((PathBuf::from(OsStr::from_bytes(directory.to_bytes())), entry.pw_uid))
+}
+
 #[cfg(test)]
 mod directory_tests {
     use super::*;
@@ -380,5 +446,32 @@ mod directory_tests {
         assert!(role_is_current(Some(AccountSource::Pam), None, "member", "member"));
         assert!(!role_is_current(Some(AccountSource::Pam), None, "admin", "member"));
         assert!(role_is_current(Some(AccountSource::Broker), None, "admin", "member"));
+    }
+
+    #[test]
+    fn a_member_scope_is_the_owned_home_folder_inside_the_scan_roots() {
+        let base = std::env::temp_dir().join(format!("infra-av-home-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("roots/alice")).unwrap();
+        fs::create_dir_all(base.join("elsewhere/carol")).unwrap();
+        let base = fs::canonicalize(&base).unwrap();
+        let mut config = AppConfig::from_env(false).unwrap();
+        config.allowed_scan_roots = vec![base.join("roots")];
+        let uid = std::os::unix::fs::MetadataExt::uid(&fs::metadata(&base).unwrap());
+        let lookup = |name: &str| match name {
+            "alice" => Some((base.join("roots/alice"), uid)),
+            "mallory" => Some((base.join("roots/alice"), uid + 1)),
+            "carol" => Some((base.join("elsewhere/carol"), uid)),
+            "system" => Some((PathBuf::from("/"), uid)),
+            _ => None,
+        };
+        assert_eq!(member_home_with(&config, "alice", lookup).unwrap(), base.join("roots/alice"));
+        for name in ["mallory", "carol", "system", "../alice", "", "nobody-without-a-home-folder"] {
+            let error = member_home_with(&config, name, lookup).unwrap_err().to_string();
+            assert!(error.contains("permission"), "{name}: {error}");
+        }
+        let admin = Claims { sub: "root".into(), role: "admin".into(), exp: 0, iat: 0, source: None };
+        assert!(scan_scope(&config, &admin).unwrap().is_none());
+        fs::remove_dir_all(&base).unwrap();
     }
 }

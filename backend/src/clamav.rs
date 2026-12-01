@@ -19,6 +19,19 @@ pub struct CommandSpec {
     pub preview: String,
     pub log_path: PathBuf,
     output_dirs: Vec<(usize, File)>,
+    target: PinnedTarget,
+}
+
+/// The validated scan target, pinned before the scanner starts. The scanner
+/// runs inside the pinned folder and is given only `.` (a folder target) or
+/// the entry name (a file or device), so swapping a path component for a
+/// symlink after validation cannot redirect it, or its remove/move, elsewhere.
+#[derive(Debug)]
+struct PinnedTarget {
+    index: usize,
+    directory: File,
+    name: Option<String>,
+    path: PathBuf,
 }
 
 impl CommandSpec {
@@ -31,10 +44,12 @@ impl CommandSpec {
             args[*index] = format!("{option}=/proc/self/fd/{fd}");
             descriptors.push(fd);
         }
+        args[self.target.index] = self.target.name.clone().unwrap_or_else(|| ".".to_string());
+        let target_fd = self.target.directory.as_raw_fd();
         let mut command = Command::new(&self.program);
         command.args(args);
-        // Only the scanner child inherits these pinned directories. fcntl is
-        // async-signal-safe between fork and exec.
+        // Only the scanner child inherits these pinned directories. fcntl and
+        // fchdir are async-signal-safe between fork and exec.
         unsafe {
             command.pre_exec(move || {
                 for fd in &descriptors {
@@ -42,11 +57,78 @@ impl CommandSpec {
                         return Err(std::io::Error::last_os_error());
                     }
                 }
+                if libc::fchdir(target_fd) == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
                 Ok(())
             });
         }
         command
     }
+
+    /// A scanner output line with the pinned relative target (`./x`, or
+    /// `./name` for a file or device) shown as the validated absolute path again.
+    pub fn display_line(&self, line: &str) -> String {
+        match &self.target.name {
+            None => {
+                if let Some(rest) = line.strip_prefix("./") {
+                    return format!("{}", self.target.path.join(rest).display());
+                }
+                if let Some(rest) = line.strip_prefix(".:") {
+                    return format!("{}:{rest}", self.target.path.display());
+                }
+            }
+            Some(name) => {
+                if let Some(rest) = line.strip_prefix(name.as_str())
+                    && (rest.starts_with(':') || rest.starts_with(" ("))
+                {
+                    return format!("{}{rest}", self.target.path.display());
+                }
+            }
+        }
+        line.to_string()
+    }
+}
+
+fn pin_target(index: usize, target: &Path, scan_type: ScanType) -> Result<PinnedTarget> {
+    let (directory, name) = if scan_type == ScanType::Directory {
+        (open_directory(target, false)?, None)
+    } else {
+        let parent = target.parent().context("scan target has no parent folder")?;
+        let name = target
+            .file_name()
+            .and_then(|name| name.to_str())
+            .context("scan target name is not valid UTF-8")?;
+        // "./" keeps a name such as "-x" from being read as an option.
+        (open_directory(parent, false)?, Some(format!("./{name}")))
+    };
+    Ok(PinnedTarget {
+        index,
+        directory,
+        name,
+        path: target.to_path_buf(),
+    })
+}
+
+/// Non-admin accounts scan read-only, and only inside their own home folder.
+fn validate_member_scope(scope: Option<&Path>, target: &Path, scan_type: ScanType, options: &ClamAvOptions) -> Result<()> {
+    let Some(home) = scope else {
+        return Ok(());
+    };
+    if options.remove || !options.move_path.trim().is_empty() || !options.copy.trim().is_empty() {
+        bail!("you do not have permission to remove, move or copy files: an administrator runs those scans");
+    }
+    if scan_type == ScanType::Device {
+        bail!("you do not have permission to scan devices: an administrator runs device scans");
+    }
+    if !target.starts_with(home) {
+        bail!(
+            "you do not have permission to scan {}: you can scan inside your home folder {}",
+            target.display(),
+            home.display()
+        );
+    }
+    Ok(())
 }
 
 pub fn build_command(
@@ -56,10 +138,12 @@ pub fn build_command(
     target: &str,
     scan_type: ScanType,
     options: &ClamAvOptions,
+    scope: Option<&Path>,
 ) -> Result<CommandSpec> {
     validate_option_combinations(options)?;
 
     let validated_target = validate_target(config, target, scan_type)?;
+    validate_member_scope(scope, &validated_target, scan_type, options)?;
     let move_dir = validate_optional_write_path(config, options.move_path.as_str())?;
     let copy_dir = validate_optional_write_path(config, options.copy.as_str())?;
     validate_scan_mutation(
@@ -118,9 +202,11 @@ pub fn build_command(
         "--follow-dir-symlinks={}",
         if options.follow_dir_symlinks { 1 } else { 0 }
     ));
+    // A file or device target is passed by name inside its pinned folder:
+    // never follow it should it become a symlink after validation.
     args.push(format!(
         "--follow-file-symlinks={}",
-        if options.follow_file_symlinks { 1 } else { 0 }
+        if options.follow_file_symlinks && scan_type == ScanType::Directory { 1 } else { 0 }
     ));
 
     push_boolean_disable(&mut args, "--scan-pe", options.scan_pe);
@@ -219,6 +305,7 @@ pub fn build_command(
         args.push("--leave-temps=yes".to_string());
     }
 
+    let target = pin_target(args.len(), &validated_target, scan_type)?;
     args.push(validated_target.display().to_string());
 
     Ok(CommandSpec {
@@ -227,6 +314,7 @@ pub fn build_command(
         args,
         log_path,
         output_dirs,
+        target,
     })
 }
 

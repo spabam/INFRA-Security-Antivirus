@@ -4,8 +4,6 @@ use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
 use serde_json::json;
 use std::path::{Component, PathBuf};
-use std::thread;
-use std::time::Duration;
 
 use crate::auth;
 use crate::browser;
@@ -205,14 +203,16 @@ async fn dispatch(
             let claims = claims_from_request(&request, &state.config)?;
             let payload: ScanActionRequest =
                 serde_json::from_value(envelope.payload).context("invalid scan payload")?;
-            let response = queue::submit_job(&state.config, &claims.sub, payload)?;
+            let scope = auth::scan_scope(&state.config, &claims)?;
+            let response = queue::submit_job(&state.config, &claims.sub, payload, scope.as_deref())?;
             Ok(ok(response))
         }
         "scan.browse" => {
-            let _claims = claims_from_request(&request, &state.config)?;
+            let claims = claims_from_request(&request, &state.config)?;
             let payload: ScanBrowseRequest =
                 serde_json::from_value(envelope.payload).context("invalid browse payload")?;
-            let response = browser::browse_targets(&state.config, payload)?;
+            let scope = auth::scan_scope(&state.config, &claims)?;
+            let response = browser::browse_targets(&state.config, payload, scope.as_deref())?;
             Ok(ok(response))
         }
         "scan.status" => {
@@ -304,10 +304,8 @@ async fn dispatch(
                     if job.status != JobStatus::Processing {
                         return Err(anyhow!("scan is not currently running"));
                     }
-                    let pid = running_child_pid(job)?;
-                    if !state.config.split_worker {
-                        send_signal(pid, libc::SIGSTOP)?;
-                    }
+                    // The worker that owns the scanner child applies the change.
+                    running_child_pid(job)?;
                     job.status = JobStatus::Paused;
                     job.status_updated_at = chrono::Utc::now();
                     if let Some(execution) = job.execution.as_mut() {
@@ -330,10 +328,7 @@ async fn dispatch(
                     if job.status != JobStatus::Paused {
                         return Err(anyhow!("scan is not paused"));
                     }
-                    let pid = running_child_pid(job)?;
-                    if !state.config.split_worker {
-                        send_signal(pid, libc::SIGCONT)?;
-                    }
+                    running_child_pid(job)?;
                     job.status = JobStatus::Processing;
                     job.status_updated_at = chrono::Utc::now();
                     if let Some(execution) = job.execution.as_mut() {
@@ -363,15 +358,10 @@ async fn dispatch(
                     status: cancelled.status,
                 }
             } else if path.starts_with(&state.config.processing_dir) {
-                let mut native_pid = None;
-                let response = update_running_job(&state.config, &claims, &payload.request_id, |job, _| {
-                    let pid = running_child_pid(job)?;
-                    if !state.config.split_worker {
-                        if job.status == JobStatus::Paused {
-                            send_signal(pid, libc::SIGCONT).ok();
-                        }
-                        native_pid = Some(pid);
-                    }
+                // Only the worker that owns the scanner child signals it: a
+                // PID read here could already belong to another process.
+                update_running_job(&state.config, &claims, &payload.request_id, |job, _| {
+                    running_child_pid(job)?;
                     if let Some(execution) = job.execution.as_mut() {
                         execution.paused = false;
                         execution.cancel_requested = true;
@@ -379,11 +369,7 @@ async fn dispatch(
                     job.status = JobStatus::Cancelled;
                     job.status_updated_at = chrono::Utc::now();
                     Ok(job.status)
-                })?;
-                if let Some(pid) = native_pid {
-                    stop_process(pid);
-                }
-                response
+                })?
             } else {
                 ScanControlResponse {
                     request_id: job.request_id,
@@ -502,34 +488,6 @@ fn running_child_pid(job: &crate::models::QueuedJob) -> Result<i32> {
         .and_then(|value| value.child_pid)
         .map(|value| value as i32)
         .ok_or_else(|| anyhow!("scan process is not available"))
-}
-
-fn send_signal(pid: i32, signal: i32) -> Result<()> {
-    let rc = unsafe { libc::kill(pid, signal) };
-    if rc == 0 {
-        Ok(())
-    } else {
-        Err(anyhow!(
-            "failed to signal process {pid}: {}",
-            std::io::Error::last_os_error()
-        ))
-    }
-}
-
-fn process_exists(pid: i32) -> bool {
-    let rc = unsafe { libc::kill(pid, 0) };
-    rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-}
-
-fn stop_process(pid: i32) {
-    let _ = send_signal(pid, libc::SIGTERM);
-    for _ in 0..20 {
-        if !process_exists(pid) {
-            return;
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
-    let _ = send_signal(pid, libc::SIGKILL);
 }
 
 fn ok<T: Serialize>(data: T) -> HttpResponse {

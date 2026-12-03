@@ -75,11 +75,8 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRONTEND_DIR="$PROJECT_ROOT/frontend"
 BACKEND_DIR="$PROJECT_ROOT/backend"
-BACKEND_BINARY="$BACKEND_DIR/target/release/infra-av-backend"
-# The freshly built binary lives under the source tree's target/ dir, which the
-# shared post-install cleanup (.installer_cleanup.sh EXIT trap) removes. Deploy a
-# stable copy OUTSIDE the source tree and run the service + cron from that copy,
-# so the cleanup can never delete the binary out from under the running services.
+# Build artifacts are staged privately; services and cron use a stable copy
+# outside the checkout so source cleanup cannot remove their executable.
 INSTALL_BIN_DIR="${INFRA_AV_INSTALL_BIN_DIR:-/usr/local/lib/infra-av}"
 INSTALLED_BINARY="$INSTALL_BIN_DIR/infra-av-backend"
 INSTALL_MODE="${1:-install}"
@@ -201,6 +198,8 @@ install_packages() {
     openssl \
     p7zip-full \
     pkg-config \
+    python3 \
+    rsync \
     util-linux \
     unzip \
     zip
@@ -436,18 +435,87 @@ build_frontend() {
   popd >/dev/null
 }
 
+# Independent backend and UI builds must overlap, including native installs.
+# Keep one private source snapshot, per-target logs and a complete wait barrier.
+build_native_parallel() {
+  AV_NATIVE_BUILD_DIR="$(mktemp -d "${TMPDIR:-/var/tmp}/infra-av-native-builds.XXXXXX")"
+  printf '[antivirus] Building backend and frontend in parallel; logs: %s\n' "$AV_NATIVE_BUILD_DIR"
+  local coordinator status=0 interrupted=0 saved_int saved_term
+  saved_int="$(trap -p INT)"
+  saved_term="$(trap -p TERM)"
+  # An async coordinator lets this shell catch signals while waiting. The first
+  # interrupt suppresses further interrupts until the coordinator reaps every
+  # compiler; return its signal status so main cannot enter deployment.
+  trap 'interrupted=130; trap "" INT TERM' INT
+  trap 'interrupted=143; trap "" INT TERM' TERM
+  (
+    live_source="$PROJECT_ROOT"
+    local -a excludes=(--exclude=.git --exclude=target --exclude=node_modules
+      --exclude=dist --exclude=.version.lock --exclude=__pycache__)
+    local -a pids=() names=(backend frontend)
+    local i rc changes failed=0
+    wait_native_builds() {
+      for i in "${!pids[@]}"; do
+        rc=0
+        wait "${pids[$i]}" || rc=$?
+        printf '%s\n' "$rc" >"$AV_NATIVE_BUILD_DIR/${names[$i]}.status"
+        if (( rc )); then
+          failed=1
+          printf '[antivirus] %s failed; see %s/%s.log\n' "${names[$i]}" "$AV_NATIVE_BUILD_DIR" "${names[$i]}" >&2
+        fi
+      done
+      pids=()
+    }
+    cleanup_native_builds() {
+      local status=$?
+      trap - EXIT
+      trap '' INT TERM
+      wait_native_builds
+      rm -rf -- "$AV_NATIVE_BUILD_DIR/source"
+      exit "$status"
+    }
+    trap cleanup_native_builds EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    mkdir -p "$AV_NATIVE_BUILD_DIR/source" "$AV_NATIVE_BUILD_DIR/artifacts"
+    rsync -a "${excludes[@]}" "$live_source/" "$AV_NATIVE_BUILD_DIR/source/" || exit 1
+    PROJECT_ROOT="$AV_NATIVE_BUILD_DIR/source"
+    BACKEND_DIR="$PROJECT_ROOT/backend"
+    FRONTEND_DIR="$PROJECT_ROOT/frontend"
+    unset CARGO_TARGET_DIR
+    (trap - EXIT; build_backend) >"$AV_NATIVE_BUILD_DIR/backend.log" 2>&1 & pids+=("$!")
+    (trap - EXIT; build_frontend) >"$AV_NATIVE_BUILD_DIR/frontend.log" 2>&1 & pids+=("$!")
+    wait_native_builds
+    (( failed == 0 )) || exit 1
+    changes="$(rsync -anrc --omit-dir-times --delete --itemize-changes "${excludes[@]}" "$live_source/" "$PROJECT_ROOT/")" || exit 1
+    if [[ -n "$changes" ]]; then
+      printf '[antivirus] Sources changed during the build; retry before deploying.\n' >&2
+      exit 1
+    fi
+    install -m 0755 "$BACKEND_DIR/target/release/infra-av-backend" "$AV_NATIVE_BUILD_DIR/artifacts/backend" || exit 1
+    cp -a "$FRONTEND_DIR/dist" "$AV_NATIVE_BUILD_DIR/artifacts/frontend"
+  ) &
+  coordinator=$!
+  wait "$coordinator" || status=$?
+  if (( interrupted )); then
+    wait "$coordinator" || true
+    status="$interrupted"
+  fi
+  if [[ -n "$saved_int" ]]; then eval "$saved_int"; else trap - INT; fi
+  if [[ -n "$saved_term" ]]; then eval "$saved_term"; else trap - TERM; fi
+  return "$status"
+}
+
 deploy_backend() {
-  # Copy the built binary to a stable path outside the source tree so the shared
-  # installer cleanup (which deletes backend/target/ on exit) cannot remove the
-  # binary that the systemd service and the every-minute cron worker execute.
+  # Publish the verified staging artifact before removing temporary output.
   install -d -m 755 "$INSTALL_BIN_DIR"
-  install -m 755 "$BACKEND_BINARY" "$INSTALLED_BINARY"
+  install -m 755 "${AV_NATIVE_BUILD_DIR:?Build artifacts first}/artifacts/backend" "$INSTALLED_BINARY"
 }
 
 deploy_frontend() {
   mkdir -p "$(dirname "$DEPLOY_FRONTEND_DIR")"
   rm -rf "$DEPLOY_FRONTEND_DIR"
-  cp -a "$FRONTEND_DIR/dist" "$DEPLOY_FRONTEND_DIR"
+  cp -a "${AV_NATIVE_BUILD_DIR:?Build artifacts first}/artifacts/frontend" "$DEPLOY_FRONTEND_DIR"
   rm -f "$DEPLOY_FRONTEND_DIR/favicon.ico"
 }
 
@@ -1031,24 +1099,24 @@ main() {
   fi
   vantage_step 1 11 'sign-in helper and generated values'
   ensure_infrauth_helper
-  remove_service_artifacts
   check_frontend_tree
   validate_pam_service_name
   ensure_generated_values
   vantage_step 2 11 'system packages'
   install_packages
   verify_pam_stack
-  write_freshclam_config
   vantage_step 3 11 'Rust toolchain'
   install_rust
-  vantage_step 4 11 'building the backend'
-  build_backend
+  vantage_step 4 11 'building backend and web interface in parallel'
+  build_native_parallel
+  remove_service_artifacts
   vantage_step 5 11 'installing the backend'
   deploy_backend
-  vantage_step 6 11 'building the web interface'
-  build_frontend
+  vantage_step 6 11 'installing the web interface'
   if [[ "$STANDALONE_FRONT" == 1 ]]; then deploy_frontend; fi
+  rm -rf -- "$AV_NATIVE_BUILD_DIR/artifacts"
   vantage_step 7 11 'configuration and administrator'
+  write_freshclam_config
   write_env_file
   bootstrap_admin_user
   write_pam_service

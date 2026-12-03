@@ -18,6 +18,14 @@ INFRA-AV is a split frontend/backend antivirus web interface powered by ClamAV:
 
 ## Platform deployment
 
+Independent builds must run in parallel, following the workspace
+[build policy](../../PARALLEL_BUILDS.md). The platform builds the antivirus
+image and frontend alongside the other modules. The native installer also
+starts its Rust backend and frontend together from one private source copy,
+waits for both, and rejects source changes or failures before deployment.
+Each native target keeps a log and exit status in the printed
+`infra-av-native-builds.*` directory; interruption waits for active builds.
+
 From the workspace root, preview the module with `bash installer.sh --only antivirus --dry-run` and apply it with `sudo bash installer.sh --only antivirus --apply`. The three roles are `sast-av-api`, `sast-av-worker` and `sast-av-signatures`. Persistent queue state and retained results survive container replacement. The worker scans registered Drive mounts read-only. In the UI, superadministrators with Drive installed and enabled can switch the target source from **Local filesystem** to **Drive storage**. [Deployment and verification](containers/README.md)
 
 ## Native backend and historical web frontend

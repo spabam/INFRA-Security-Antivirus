@@ -55,6 +55,16 @@ INFRA-AV/
 └── TODO.md
 ```
 
+**One installation at a time.** Started on its own, the installer takes the
+VANTAGE installation lock (`/run/vantage-installer.lock`) before it changes
+anything, publishes a run record in `/run/vantage/installs` that MUUUUI
+**Admin → Updates** shows live (origin, step, percentage), and stops naming the
+other installation while one runs. When it succeeds it records `antivirus` with
+the version of `vantage-module.json` in `/var/lib/vantage/installed-versions.tsv`,
+as the platform installer does, so Admin → Updates shows the version installed.
+Under the platform installer it inherits the lock and records nothing itself.
+The shared helper is `scripts/vantage-progress.sh`, an identical copy of the VANTAGE one.
+
 ## Backend Design
 
 The backend follows the `TODO.md` direction for a Rust/Actix implementation and a POST-only API:

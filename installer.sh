@@ -70,6 +70,7 @@ else
   vantage_progress_done() { :; }
 fi
 unset _vp_helper
+declare -F vantage_install_begin >/dev/null || vantage_install_begin() { :; }   # helper missing: no lock, no record
 
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -1086,6 +1087,14 @@ main() {
     printf '%s\n' '[antivirus] Antivirus uses the container deployment. Use this installer with --containers --apply or --containers --status.' >&2
     exit 2
   fi
+  # One installation at a time (the shared helper): started on its own, this
+  # takes the platform's installation lock, publishes a run record that MUUUUI
+  # Admin -> Updates shows and, when it succeeds, records the installed version
+  # as the platform installer does; under the platform installer it inherits.
+  case "$INSTALL_MODE" in
+    install) vantage_install_begin --record antivirus || exit 1 ;;
+    uninstall|--uninstall) vantage_install_begin antivirus || exit 1 ;;
+  esac
   register_installer_cleanup
   if [[ "$INSTALL_MODE" == "uninstall" || "$INSTALL_MODE" == "--uninstall" ]]; then
     uninstall_existing_install

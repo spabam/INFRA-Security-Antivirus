@@ -14,6 +14,17 @@ The build publishes the local image as `antivirus:<release>`. Its three
 roles run from the same image. The MUUUUI Antivirus page and the existing
 `/av-app` embed continue to use the installed gateway.
 
+An image whose content did not change is not built again.
+`scripts/vantage-image.sh` (an identical copy of `MUUUUI/deploy/vantage-image.sh`)
+fingerprints exactly what goes into the image: the Dockerfile, the build
+arguments it uses and the files its `COPY` instructions take. When an image with
+that fingerprint exists (`antivirus:fp-<24 hex>`), a thin build on top of it only
+applies the current labels and tags. `backend/build.rs` compiles `VERSION` into
+the binary (`--version`, the API's version), so a version bump does change the
+image and rebuilds it; a change to the installer, documentation or tests alone
+does not. `VANTAGE_IMAGE_REBUILD=1` forces a full build. Test:
+`bash tests/image-reuse.test.sh`.
+
 | Container | Image arguments | Network | Persistent mounts |
 | --- | --- | --- | --- |
 | `sast-av-api` | `server` | Host loopback at `127.0.0.1:8090` for the gateway | Shared scan state and scan targets. Read-write signature database for administrator updates. |

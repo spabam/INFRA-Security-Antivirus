@@ -9,5 +9,5 @@ fi
 repository="${1:-antivirus}"
 bash "$root/scripts/version.sh" check
 release="$(bash "$root/scripts/version.sh" value)"
-exec docker build --file "$root/containers/Dockerfile" \
+exec bash "$root/scripts/vantage-image.sh" build --file "$root/containers/Dockerfile" \
   --label "org.opencontainers.image.version=$release" --tag "$repository:$release" "$root"

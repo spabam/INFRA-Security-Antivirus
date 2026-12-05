@@ -19,11 +19,19 @@ An image whose content did not change is not built again.
 fingerprints exactly what goes into the image: the Dockerfile, the build
 arguments it uses and the files its `COPY` instructions take. When an image with
 that fingerprint exists (`antivirus:fp-<24 hex>`), a thin build on top of it only
-applies the current labels and tags. `backend/build.rs` compiles `VERSION` into
-the binary (`--version`, the API's version), so a version bump does change the
-image and rebuilds it; a change to the installer, documentation or tests alone
-does not. `VANTAGE_IMAGE_REBUILD=1` forces a full build. Test:
-`bash tests/image-reuse.test.sh`.
+applies the current labels and tags and runs the image's version layer. The
+release is not compiled into the image: it builds with
+`VANTAGE_VERSION_PLACEHOLDER=1` (the placeholder `0.0.0-image`, `VERSION` is not
+copied), and `infra-av-backend` reports the release of
+`/usr/local/share/infra-av/version.json` (`INFRA_AV_VERSION_FILE` overrides the
+path) in `--version`, `/api/health`, `/api/capabilities` and the health action.
+The version layer at the end of `containers/Dockerfile` installs that file on
+every build. So a version bump, or a change to the installer, the web frontend,
+documentation or tests, reuses the image (only the version layer runs, and the
+cargo stage is not repeated); a backend source change rebuilds it. A host build
+(`backend/` with `cargo build`) still compiles `VERSION` in and reports it
+while no version file exists. `VANTAGE_IMAGE_REBUILD=1` forces a full build.
+Test: `bash tests/image-reuse.test.sh`.
 
 | Container | Image arguments | Network | Persistent mounts |
 | --- | --- | --- | --- |

@@ -40,11 +40,17 @@ class ApiLifecycleTests(unittest.TestCase):
             port = reserve.getsockname()[1]
         self.url = f"http://127.0.0.1:{port}/api"
         self.secret = "disposable-test-secret"
+        # The release reported is read from the version file the image's version
+        # layer installs (src/version.rs), not compiled in.
+        self.version_file = self.root / "version.json"
+        self.version_file.write_text(json.dumps({"format": 1, "product": "INFRA-AV", "version": "10.77.203001010000",
+            "components": {"infra-av": "10.77.203001010000", "backend": "10.66.203001010000"}}))
         self.env = {**os.environ, "INFRA_AV_PROJECT_ROOT": str(self.root),
             "INFRA_AV_DATA_DIR": str(self.root / "data"), "INFRA_AV_USERS_FILE": str(self.root / "users.json"),
             "INFRA_AV_ALLOWED_SCAN_ROOTS": str(self.target.parent), "INFRA_AV_ALLOWED_WRITE_ROOTS": str(self.root / "data/quarantine"),
             "INFRA_AV_HOST": "127.0.0.1", "INFRA_AV_PORT": str(port), "INFRA_AV_JWT_SECRET": self.secret,
-            "INFRA_AV_CLAMSCAN_BIN": str(self.cli), "INFRA_AV_FRESHCLAM_BIN": "/bin/true", "MUUUUI_DIRECTORY_URL": ""}
+            "INFRA_AV_CLAMSCAN_BIN": str(self.cli), "INFRA_AV_FRESHCLAM_BIN": "/bin/true", "MUUUUI_DIRECTORY_URL": "",
+            "INFRA_AV_VERSION_FILE": str(self.version_file)}
         self.log = (self.root / "server.log").open("w+")
         self.addCleanup(self.log.close)
         self.server = subprocess.Popen([str(BINARY), "server"], env=self.env, stdout=self.log, stderr=self.log, start_new_session=True)
@@ -101,6 +107,17 @@ class ApiLifecycleTests(unittest.TestCase):
     def submit(self):
         return self.api("scan.submit", {"timestamp": "2026-01-01T00:00:00Z", "user": "untrusted-client-name", "type": "av",
             "target": str(self.target), "scanType": "file", "options": {}})["requestId"]
+
+    def test_the_release_is_read_from_the_version_file(self):
+        with urllib.request.urlopen(self.url + "/health", timeout=10) as response:
+            self.assertEqual(json.load(response)["data"]["version"], "10.77.203001010000")
+        health = self.api("health.check")
+        self.assertEqual((health["productVersion"], health["backendVersion"]), ("10.77.203001010000", "10.66.203001010000"))
+        version = subprocess.run([str(BINARY), "--version"], env=self.env, capture_output=True, text=True, check=True)
+        self.assertEqual(version.stdout.strip(), "infra-av-backend 10.77.203001010000")
+        missing = {**self.env, "INFRA_AV_VERSION_FILE": str(self.root / "absent.json")}
+        compiled = subprocess.run([str(BINARY), "--version"], env=missing, capture_output=True, text=True, check=True)
+        self.assertRegex(compiled.stdout.strip(), r"^infra-av-backend (10\.\d+\.\d{12}|0\.0\.0-image)$")
 
     def test_pause_resume_stop_preserve_truthful_terminal_results_and_owner_scope(self):
         request_id = self.submit()

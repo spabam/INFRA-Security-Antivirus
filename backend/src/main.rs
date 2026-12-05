@@ -8,9 +8,7 @@ mod queue;
 mod report;
 mod signatures;
 mod worker;
-mod version {
-    include!(concat!(env!("OUT_DIR"), "/product-version.rs"));
-}
+mod version;
 
 use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
@@ -21,7 +19,7 @@ use clap::{Parser, Subcommand};
 use config::AppConfig;
 
 #[derive(Debug, Parser)]
-#[command(author, version = version::VERSION, about = "INFRA-AV Rust backend")]
+#[command(author, version = version::version(), about = "INFRA-AV Rust backend")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,

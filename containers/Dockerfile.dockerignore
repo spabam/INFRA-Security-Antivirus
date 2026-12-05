@@ -1,5 +1,5 @@
 **
-!VERSION
+!version.json
 !backend/
 !backend/Cargo.toml
 !backend/Cargo.lock

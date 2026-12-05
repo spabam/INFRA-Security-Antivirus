@@ -81,7 +81,7 @@ const OPENAPI_JSON: &str = include_str!("openapi.json");
 async fn health_route() -> HttpResponse {
     HttpResponse::Ok().json(ApiResponse::success(json!({
         "status": "ok",
-        "version": crate::version::VERSION,
+        "version": crate::version::version(),
         "contract": CONTRACT_VERSION,
     })))
 }
@@ -90,7 +90,7 @@ async fn health_route() -> HttpResponse {
 async fn capabilities_route() -> HttpResponse {
     HttpResponse::Ok().json(ApiResponse::success(json!({
         "available": true,
-        "version": crate::version::VERSION,
+        "version": crate::version::version(),
         "contract": CONTRACT_VERSION,
         // The scan API is still the {action,payload} dispatch (normalized by the
         // shared client); full REST conversion is the remaining Tier-A step.
@@ -186,8 +186,8 @@ async fn dispatch(
                 .await
                 .context("health probe task failed")??;
             Ok(ok(HealthResponse {
-                product_version: crate::version::VERSION.to_string(),
-                backend_version: crate::version::BACKEND_VERSION.to_string(),
+                product_version: crate::version::version().to_string(),
+                backend_version: crate::version::backend_version().to_string(),
                 clamscan: crate::models::CommandProbe {
                     ok: clamscan_ok,
                     output: clamscan_output,

@@ -1,3 +1,4 @@
+/* Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com */
 /* VANTAGE adapter for Tailwind 3 / shadcn controls. No independent palette. */
 :root { --radius: var(--u-radius-lg); }
 body { font-family: var(--u-font); font-size: var(--u-text-sm); line-height: 1.5; }

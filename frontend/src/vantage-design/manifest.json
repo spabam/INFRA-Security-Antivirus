@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "files": {
-    "VERSION": "c28fcca53637bc88e124af1725df13cb98c69dedefd62fb3cdbe1cdb6b760624",
-    "components.css": "6025841a094a8b134b1c1e68a45c4194dcfbf5ceee920be4b57acb296d34325d",
-    "design-system.css": "dda296dbe7afa3b906cac01830529435d15903f7008ed8f21f81e31674b1ed11",
+    "VERSION": "fe840f52fb5578d3f77eb497115eb02c6036601c3a53e60df7995c7276baa77a",
+    "components.css": "27dafa5e5020ee61152c695281e12692fc190ee6b0374406a95b7029dea669a4",
+    "design-system.css": "02f904443582cde490ff3ba4857510576fbd01c220094b0f96de94506d021693",
     "fonts/Inter-LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
     "fonts/InterVariable-Italic.woff2": "e564f652916db6c139570fefb9524a77c4d48f30c92928de9db19b6b5c7a262a",
     "fonts/InterVariable.woff2": "693b77d4f32ee9b8bfc995589b5fad5e99adf2832738661f5402f9978429a8e3",
@@ -14,8 +14,8 @@
     "fonts/SOURCES.md": "06ef76812a10dcdf2ae23e0903790fc8f86da689db052336d5be034c1f2d8483",
     "runtime.d.ts": "585b922100576f4ee2102162d7b4f4bcbb61a46a1211e1cd8d0ae9aec9278824",
     "runtime.js": "668aeeddd309e9c56d83d2f6a49206d9b69dd86f701f0fded9bb506e3825c8c3",
-    "tailwind3.css": "958a9ad47dc740966c8650741064f39e8f3c8cc26507414258973a6191eff204",
-    "tokens.css": "8f3460c5ba1fb73bbda809ebb4c1daee7b54313b0b59622f11e70e49a7dc0354",
+    "tailwind3.css": "486c7f0029f141ef7559857103e2e68c882015cd2ed5143fe90005cff4bcb23f",
+    "tokens.css": "45656cf43a18fe3cff5124ba1943fe7c455c351f16c16a28dca766e24ff0c80d",
     "verify.py": "2f129391c4215e5cd948d5e0921bb0267be80b1f4013da5a430ba73e77826319"
   }
 }

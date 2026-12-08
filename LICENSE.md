@@ -1,10 +1,11 @@
+<!-- Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com -->
 # Proprietary Software Licence
 
-Copyright © [2026] [Andrea Bodei www.andreabodei.com]. All rights reserved.
+Copyright © 2026-2036 Andrea Bodei — www.andreabodei.com. All rights reserved.
 
 ## 1. Ownership
 
-Andrea Bodei (the “Owner”) retains all copyright and other intellectual property rights the Owner holds in VAPT (the “Software”), including its source code, compiled code and accompanying documentation. This Licence grants limited permission to use the Software. All other rights are reserved.
+Andrea Bodei (the “Owner”) retains all copyright and other intellectual property rights the Owner holds in INFRA-AV (the “Software”), including its source code, compiled code and accompanying documentation. This Licence grants limited permission to use the Software. All other rights are reserved.
 
 ## 2. Permitted use
 

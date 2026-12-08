@@ -191,7 +191,8 @@ def main(argv: list[str] | None = None) -> int:
                     if ahead:
                         print(f"version.sh: {name} {versions[name]} is stamped later than Berlin time {now}; "
                               "its release moves so the version still goes forward", file=sys.stderr)
-                    versions[name] = f"{major}.{int(release) + (now[:8] != previous[:8] or ahead)}.{now}"
+                    increment = config.get("increment_each_release", False) or now[:8] != previous[:8] or ahead
+                    versions[name] = f"{major}.{int(release) + increment}.{now}"
             generated = outputs(ROOT, config, versions)
             if args.command == "bump":
                 write(ROOT, ROOT / "VERSION", registry(config, versions))

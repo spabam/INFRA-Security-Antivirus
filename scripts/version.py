@@ -96,7 +96,8 @@ def outputs(root: Path, config: dict, versions: dict[str, str]) -> dict[Path, st
         if kind == "json":
             content = encoded
         elif kind == "js":
-            content = ("// Generated from VERSION by scripts/version.sh sync.\n"
+            content = ("// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com\n"
+                       "// Generated from VERSION by scripts/version.sh sync.\n"
                        f"const release = {encoded.rstrip()};\n"
                        "export const { version, components } = release;\nexport default release;\n")
         elif kind == "go":
@@ -105,7 +106,8 @@ def outputs(root: Path, config: dict, versions: dict[str, str]) -> dict[Path, st
                        "package version\n\n// Value may be overridden by an explicit release build.\n"
                        f"var Value = {json.dumps(value)}\n")
         elif kind == "python":
-            content = ('"""Generated from VERSION by scripts/version.sh sync."""\n'
+            content = ("# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com\n"
+                       '"""Generated from VERSION by scripts/version.sh sync."""\n'
                        f"__version__ = {value!r}\nCOMPONENT_VERSIONS = {versions!r}\n")
         else:
             raise ValueError(f"unknown generated kind: {kind}")

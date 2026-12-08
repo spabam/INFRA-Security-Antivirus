@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { NavLink as RouterNavLink, NavLinkProps } from "react-router-dom";
 import { forwardRef } from "react";
 import { cn } from "@/lib/utils";

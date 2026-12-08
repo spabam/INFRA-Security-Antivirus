@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import * as React from "react";
 import * as AccordionPrimitive from "@radix-ui/react-accordion";
 import { ChevronDown } from "lucide-react";

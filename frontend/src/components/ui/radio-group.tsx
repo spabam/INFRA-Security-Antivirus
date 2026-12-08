@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import * as React from "react";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Circle } from "lucide-react";

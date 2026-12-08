@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";

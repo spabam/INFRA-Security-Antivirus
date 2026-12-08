@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 use std::fs;
 use std::io::Read;
 use std::os::unix::process::ExitStatusExt;

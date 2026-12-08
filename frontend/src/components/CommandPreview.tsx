@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { Copy, Check } from "lucide-react";
 import { useState } from "react";
 import { ClamAVOptions, defaultOptions } from "./ScanOptions";

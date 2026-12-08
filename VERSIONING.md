@@ -1,3 +1,4 @@
+<!-- Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com -->
 # INFRA-AV versioning
 
 Every source and documentation change must update its affected component(s)

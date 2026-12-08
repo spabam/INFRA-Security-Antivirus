@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { AppearanceControls } from "@/components/AppearanceControls";
 import { useEffect, useState } from "react";
 import { RefreshCw, LogOut, User } from "lucide-react";

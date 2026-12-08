@@ -1,3 +1,4 @@
+<!-- Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com -->
 # INFRA-AV
 
 The product lives in `Security/Antivirus/` and is also called INFRA-AV.

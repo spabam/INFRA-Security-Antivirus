@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import type { ClamAVOptions } from "@/components/ScanOptions";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "";

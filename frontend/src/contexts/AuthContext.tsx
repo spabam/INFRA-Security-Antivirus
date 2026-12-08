@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect } from "react";
 import { AUTH_INVALID_EVENT, loginRequest, ssoRequest, validateSession } from "@/lib/api";
 

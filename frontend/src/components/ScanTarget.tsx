@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUp,

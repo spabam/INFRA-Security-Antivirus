@@ -1,3 +1,4 @@
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 """Exercise the compiled API and worker with disposable paths and a local CLI.
 
 Build first: cargo build. Override INFRA_AV_TEST_BINARY to test another build.

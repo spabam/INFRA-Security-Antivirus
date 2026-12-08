@@ -1,3 +1,4 @@
+/* Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com */
 /* INFRA-AV source adapter, used by standalone and gateway builds alike. */
 .av-page-header { min-height: var(--u-header-h); padding: .75rem var(--u-pad); }
 .av-header-content, .av-header-actions { gap: 1rem; flex-wrap: wrap; min-width: 0; }

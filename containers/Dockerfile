@@ -1,3 +1,4 @@
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 FROM docker.io/library/rust:1.94.0-trixie@sha256:f17e723020f87c1b4ac4ff6d73c9dfbb7d5cb978754c76641e47337d65f61e12 AS build
 
 # A build has no terminal for debconf: install packages without its questions

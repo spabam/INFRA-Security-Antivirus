@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { useEffect, useState } from "react";
 import { Toaster as Sonner, toast } from "sonner";
 

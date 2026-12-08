@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 

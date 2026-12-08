@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { defineConfig, type Plugin } from "vite";
 import { cpSync } from "node:fs";
 import { execFileSync } from "node:child_process";

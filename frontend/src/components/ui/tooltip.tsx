@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import * as React from "react";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 

@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 //! The release this program reports: `--version`, `/api/health`,
 //! `/api/capabilities` and the health action.
 //!

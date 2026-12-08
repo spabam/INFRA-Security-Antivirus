@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 // Embeds the product and backend versions from INFRA-AV/VERSION. The program
 // reports the release of its version.json at run time (src/version.rs); the
 // compiled version is only its fallback. The container image builds with

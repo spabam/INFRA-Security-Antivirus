@@ -1,3 +1,4 @@
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 """Native installer credential handoff with a temporary configuration and offline probes."""
 
 import json

@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { createLovableConfig } from "lovable-agent-playwright-config/config";
 
 export default createLovableConfig({

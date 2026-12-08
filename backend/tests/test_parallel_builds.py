@@ -1,3 +1,4 @@
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 """Native build barriers with fake compilers and real private source copies."""
 import os
 from pathlib import Path

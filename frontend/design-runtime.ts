@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 // Apply saved appearance before CSS and React paint without inline scripts.
 // The normal distribution plugin copies the same verified runtime into dist.
 import { readFile } from "node:fs/promises";

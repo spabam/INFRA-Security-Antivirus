@@ -1,3 +1,4 @@
+// Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 import { useState, useCallback, useEffect } from "react";
 import { Pause, Play, RotateCcw, Square } from "lucide-react";
 import { toast } from "sonner";

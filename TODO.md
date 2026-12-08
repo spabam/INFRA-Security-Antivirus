@@ -1,3 +1,4 @@
+<!-- Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com -->
 # Original ClamAV interface requirements
 
 This is the historical requirements list. The current release uses a Rust backend and a React/Vite interface. The platform deployment runs the API, queue worker and signature updater in separate containers. Current prerequisites, grant checks, scan sources and report controls are documented in the [operator manual](docs/OPERATOR-MANUAL.md) and [container guide](containers/README.md).

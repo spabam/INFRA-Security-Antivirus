@@ -1,3 +1,4 @@
+<!-- Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com -->
 # VANTAGE Antivirus Operator Manual
 
 Antivirus is the INFRA-AV interface for on-demand ClamAV scans of authorized files, directories, and supported devices on the server. It provides a queue, a scan monitor, results, and recent history. Use the report to record what the engine scanned and which detections need review.

@@ -1,7 +1,7 @@
 # VANTAGE product/component versions: 10.RELEASE.YYYYMMDDHHMM
 # Every source change bumps its component and the product headline.
 # Use scripts/version.sh bump [COMPONENT...]; see VERSIONING.md.
-infra-av 10.13.202612090649
+infra-av 10.13.202612090736
 backend 10.8.202612090629
 web 10.6.202612090629
 installer 10.9.202612080338

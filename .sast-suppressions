@@ -1,0 +1,3 @@
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
+# Reviewed SAST findings (Security/SAST BACKEND.md, ".sast-suppressions").
+generic-api-key frontend/src/vantage-design/manifest.json -- SHA-256 file digests of the verified VANTAGE design-system snapshot, not credentials

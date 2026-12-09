@@ -51,6 +51,7 @@ impl CommandSpec {
         command.args(args);
         // Only the scanner child inherits these pinned directories. fcntl and
         // fchdir are async-signal-safe between fork and exec.
+        // nosemgrep: rust.lang.security.unsafe-usage -- reviewed libc FFI call (getpwnam_r, pre_exec fcntl, flock, kill) with valid owned arguments
         unsafe {
             command.pre_exec(move || {
                 for fd in &descriptors {
@@ -635,6 +636,7 @@ mod tests {
 
     #[test]
     fn within_roots_rejects_parent_dir_escapes() {
+        // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
         let root = std::env::temp_dir().join(format!("infra-av-validation-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&root).unwrap();
         let roots = std::slice::from_ref(&root);
@@ -649,6 +651,7 @@ mod tests {
         use std::fs;
         use std::os::unix::fs::symlink;
 
+        // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
         let base = std::env::temp_dir().join(format!("infra-av-output-{}", uuid::Uuid::new_v4()));
         let allowed = base.join("allowed");
         let outside = base.join("outside");

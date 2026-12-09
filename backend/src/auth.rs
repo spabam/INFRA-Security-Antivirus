@@ -354,14 +354,17 @@ fn passwd_home(username: &str) -> Option<(PathBuf, u32)> {
     let mut buffer = vec![0 as libc::c_char; 16 * 1024];
     // SAFETY: getpwnam_r fills `entry` with pointers into `buffer`, which
     // outlives every use below.
+    // nosemgrep: rust.lang.security.unsafe-usage -- reviewed libc FFI call (getpwnam_r, pre_exec fcntl, flock, kill) with valid owned arguments
     let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
     let mut result = std::ptr::null_mut();
+    // nosemgrep: rust.lang.security.unsafe-usage -- reviewed libc FFI call (getpwnam_r, pre_exec fcntl, flock, kill) with valid owned arguments
     let rc = unsafe {
         libc::getpwnam_r(name.as_ptr(), &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut result)
     };
     if rc != 0 || result.is_null() || entry.pw_dir.is_null() {
         return None;
     }
+    // nosemgrep: rust.lang.security.unsafe-usage -- reviewed libc FFI call (getpwnam_r, pre_exec fcntl, flock, kill) with valid owned arguments
     let directory = unsafe { CStr::from_ptr(entry.pw_dir) };
     Some((PathBuf::from(OsStr::from_bytes(directory.to_bytes())), entry.pw_uid))
 }
@@ -451,6 +454,7 @@ mod directory_tests {
 
     #[test]
     fn a_member_scope_is_the_owned_home_folder_inside_the_scan_roots() {
+        // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
         let base = std::env::temp_dir().join(format!("infra-av-home-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(base.join("roots/alice")).unwrap();

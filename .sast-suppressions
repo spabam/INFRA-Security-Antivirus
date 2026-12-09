@@ -1,3 +1,10 @@
 # Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 # Reviewed SAST findings (Security/SAST BACKEND.md, ".sast-suppressions").
-generic-api-key frontend/src/vantage-design/manifest.json -- SHA-256 file digests of the verified VANTAGE design-system snapshot, not credentials
+
+# Reviewed 2026-12-09.
+RUSTSEC-2026-0543 backend/Cargo.lock -- chrono 0.4.45 is flagged unmaintained (informational advisory, no fixed release, no known vulnerability); used only for UTC timestamps and serde; reported to the user
+typescript.react.security.audit.react-dangerouslysetinnerhtml frontend/src/components/ui/chart.tsx -- shadcn chart style tag built from the developer's static chart config (ids and colours), no user input
+javascript.lang.security.html-in-template-string frontend/tailwind.config.ts -- a CSS color-mix() expression, not HTML; token names are constants
+javascript.lang.security.audit.path-traversal.path-join-resolve-traversal frontend/vite.config.ts -- build-time paths from Vite's own configuration and a constant folder, no user input
+B310 backend/tests/test_api_lifecycle.py -- urlopen of the local test server at http://127.0.0.1, URL built by the test
+B105 backend/tests/*.py -- disposable test fixture values, not credentials

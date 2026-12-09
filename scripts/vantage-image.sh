@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 # Content-addressed image reuse, shared by every VANTAGE module that builds
 # container images. System/MUUUUI/deploy/vantage-image.sh is the canonical copy;
 # every product repository keeps an identical copy (tests/test_image_reuse.py).
@@ -736,3 +736,4 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         *) sed -n '4,55p' "$0" >&2; exit 2 ;;
     esac
 fi
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com

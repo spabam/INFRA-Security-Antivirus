@@ -280,6 +280,7 @@ mod tests {
 
     #[test]
     fn browse_defaults_to_first_root_and_lists_current_directory_only() {
+        // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
         let root = std::env::temp_dir().join(format!("infra-av-browser-test-{}", Uuid::new_v4()));
         let allowed_root = root.join("allowed");
         let nested_dir = allowed_root.join("nested");
@@ -321,6 +322,7 @@ mod tests {
 
     #[test]
     fn members_browse_only_their_home_and_never_devices() {
+        // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
         let root = std::env::temp_dir().join(format!("infra-av-browser-member-{}", Uuid::new_v4()));
         let home = root.join("allowed/alice");
         let other = root.join("allowed/bob");

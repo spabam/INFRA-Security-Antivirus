@@ -220,6 +220,7 @@ fn controlled_output(mut child: Child, processing_path: &Path) -> Result<Output>
                             let _ = child.kill();
                         }
                     } else {
+                        // nosemgrep: rust.lang.security.unsafe-usage -- reviewed libc FFI call (getpwnam_r, pre_exec fcntl, flock, kill) with valid owned arguments
                         unsafe {
                             libc::kill(pid, libc::SIGCONT);
                             libc::kill(pid, libc::SIGTERM);
@@ -232,6 +233,7 @@ fn controlled_output(mut child: Child, processing_path: &Path) -> Result<Output>
                     } else {
                         libc::SIGCONT
                     };
+                    // nosemgrep: rust.lang.security.unsafe-usage -- reviewed libc FFI call (getpwnam_r, pre_exec fcntl, flock, kill) with valid owned arguments
                     if unsafe { libc::kill(pid, signal) } == 0 {
                         paused = execution.paused;
                     }
@@ -369,6 +371,7 @@ mod tests {
 
     #[test]
     fn worker_executes_real_clamscan_binary() {
+        // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
         let root = std::env::temp_dir().join(format!("infra-av-worker-test-{}", Uuid::new_v4()));
         let config = test_config(&root);
         config
@@ -421,6 +424,7 @@ mod tests {
     }
 
     fn fixture(name: &str) -> (PathBuf, AppConfig, PathBuf) {
+        // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
         let root = std::env::temp_dir().join(format!("infra-av-{name}-{}", Uuid::new_v4()));
         let config = test_config(&root);
         config.ensure_directories().unwrap();

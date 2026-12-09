@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026-2036 Andrea Bodei — www.andreabodei.com
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com
 """Portable VANTAGE product versions. Canonical helper: MUUUUI/scripts/version.py.
 
 Copies travel with each product so standalone checkouts need only Python 3.
@@ -226,3 +226,4 @@ if __name__ == "__main__":
     except (ValueError, OSError, KeyError) as error:
         print(f"version.sh: {error}", file=sys.stderr)
         raise SystemExit(1)
+# Copyrights to Andrea Bodei 2026-2036 www.andreabodei.com

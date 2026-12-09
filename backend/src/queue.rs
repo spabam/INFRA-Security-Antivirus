@@ -252,6 +252,7 @@ pub fn lock(config: &AppConfig, name: &str) -> Result<File> {
         .open(config.processing_dir.join(name))?;
     // The protected queue directory is shared by the API and worker. The
     // descriptor releases the lock on scope exit, including process failure.
+    // nosemgrep: rust.lang.security.unsafe-usage -- reviewed libc FFI call (getpwnam_r, pre_exec fcntl, flock, kill) with valid owned arguments
     if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } < 0 {
         return Err(std::io::Error::last_os_error()).context("failed to lock scan queue");
     }

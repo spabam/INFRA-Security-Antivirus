@@ -125,6 +125,7 @@ mod tests {
 
     fn temporary(name: &str) -> PathBuf {
         let folder =
+            // nosemgrep: rust.lang.security.temp-dir -- test fixture folder with a unique name under the system temp dir, not a security decision
             std::env::temp_dir().join(format!("infra-av-version-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();

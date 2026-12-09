@@ -67,6 +67,7 @@ else
     export VANTAGE_PROGRESS_BASE="${at% *}" VANTAGE_PROGRESS_SPAN="${at#* }"
     printf 'percent\t%s\t%s\t%s\n' "${VANTAGE_PROGRESS_MODULE:-}" "${at% *}" "$3" >> "$VANTAGE_PROGRESS_FILE" 2>/dev/null || true
   }
+  # nosemgrep: bash.lang.correctness.unquoted-variable-expansion-in-command -- only inside arithmetic expansion $(( )), which is not word-split
   vantage_step() { vantage_progress "$(( ($1 - 1) * 100 / $2 ))" "$(( $1 * 100 / $2 ))" "$3 ($1/$2)"; }
   vantage_progress_done() { :; }
 fi
@@ -154,6 +155,7 @@ elevate_if_needed() {
   fi
 
   local preserve_env
+  # nosemgrep: bash.lang.security.ifs-tampering -- IFS is set only inside the $( ) subshell, to join the array with commas
   preserve_env="$(IFS=,; echo "${SUDO_ENV_VARS[*]}")"
 
   echo "Root privileges are required. sudo will prompt for your password."
